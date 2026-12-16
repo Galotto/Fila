@@ -1,0 +1,207 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Fila · Painel do atendente</title>
+<style>
+:root{--ink:#17211e;--paper:#eef1ef;--card:#fff;--brand:#0f5c4d;--amber:#f2b134;--line:#cfd8d4;--mut:#5b6b66;--red:#b3382c}
+@media (prefers-color-scheme:dark){:root{--ink:#e8efec;--paper:#101715;--card:#18221f;--brand:#3fb59b;--line:#2c3a36;--mut:#9fb0aa;--red:#e5766a}}
+*{box-sizing:border-box}
+body{margin:0;font:15px/1.4 system-ui,Segoe UI,Roboto,sans-serif;background:var(--paper);color:var(--ink)}
+header{display:flex;flex-wrap:wrap;gap:12px;align-items:center;padding:12px 20px;background:var(--card);border-bottom:1.5px solid var(--line)}
+header h1{font-size:18px;margin:0 auto 0 0}
+nav button{background:none;border:0;font:inherit;font-weight:600;padding:8px 14px;border-radius:8px;cursor:pointer;color:var(--mut)}
+nav button.on{background:var(--brand);color:#fff}
+input,select,button{font:inherit}
+input[type=text],input[type=date],select{padding:9px 10px;border:1.5px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink)}
+button.p{background:var(--brand);color:#fff;border:0;border-radius:8px;padding:9px 16px;font-weight:700;cursor:pointer}
+button.s{background:none;border:1.5px solid var(--line);color:var(--ink);border-radius:8px;padding:8px 12px;cursor:pointer}
+:focus-visible{outline:3px solid var(--amber);outline-offset:2px}
+#net{font-weight:600;font-size:13px;padding:4px 10px;border-radius:99px}
+#net.ok{background:#d9efe7;color:#0b4a3d}#net.off{background:#f6d8d4;color:#8a2a20}
+main{padding:20px;max-width:1200px;margin:0 auto}
+.add{display:flex;flex-wrap:wrap;gap:10px;align-items:center;background:var(--card);border:1.5px solid var(--line);border-radius:12px;padding:14px;margin-bottom:20px}
+.add label{display:flex;gap:6px;align-items:center}
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:20px}
+@media(max-width:800px){.cols{grid-template-columns:1fr}}
+h2{font-size:16px;margin:0 0 10px}
+.card{background:var(--card);border:1.5px solid var(--line);border-radius:10px;padding:12px 14px;margin-bottom:10px;display:flex;gap:12px;align-items:center}
+.card.pref{border-left:6px solid var(--amber)}
+.card .i{flex:1;min-width:0}
+.card .nm{font-weight:700;font-size:16px}
+.card .m{color:var(--mut);font-size:13px}
+.card b{font-variant-numeric:tabular-nums;color:var(--ink)}
+.tag{background:var(--amber);color:#3b2b00;font-size:12px;font-weight:700;padding:2px 8px;border-radius:99px;margin-left:6px}
+.card .a{display:flex;gap:8px;flex-wrap:wrap}
+.vazio{color:var(--mut);padding:14px 0}
+table{border-collapse:collapse;width:100%;background:var(--card);margin-bottom:20px}
+th,td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:left}
+.sc{overflow-x:auto}
+</style>
+</head>
+<body>
+<header>
+  <h1>Fila de atendimento</h1>
+  <label>Atendente: <input type="text" id="eu" placeholder="Seu nome" size="14"></label>
+  <span id="net" class="off">Conectando…</span>
+  <nav><button data-v="vFila" class="on">Fila</button><button data-v="vRel">Relatório</button><button data-v="vTipos">Tipos</button></nav>
+</header>
+<main>
+<section id="vFila">
+  <div class="add">
+    <input type="text" id="nome" placeholder="Nome do cliente" maxlength="60">
+    <select id="tipo" aria-label="Tipo de atendimento"></select>
+    <label><input type="checkbox" id="pref"> Preferencial</label>
+    <button class="p" id="add">Adicionar à fila</button>
+  </div>
+  <div class="cols">
+    <div><h2 id="hA">Aguardando</h2><div id="lA"></div></div>
+    <div><h2 id="hB">Chamados e em atendimento</h2><div id="lB"></div></div>
+  </div>
+</section>
+
+<section id="vRel" hidden>
+  <div class="add"><label>Dia: <input type="date" id="dia"></label><button class="p" id="gerar">Ver relatório</button><button class="s" id="csv">Exportar CSV</button></div>
+  <div id="relOut" class="sc"></div>
+</section>
+
+<section id="vTipos" hidden>
+  <div class="add"><input type="text" id="novoTipo" placeholder="Novo tipo de atendimento"><button class="p" id="addTipo">Adicionar tipo</button></div>
+  <div id="lT"></div>
+</section>
+</main>
+
+<script src="config.js"></script>
+<script>
+const $ = s => document.querySelector(s);
+let fila = [], tipos = [], last = "", relRows = [];
+const ms = (a, b) => Date.parse(b) - Date.parse(a);
+$("#eu").value = localStorage.getItem("fila_eu") || "";
+$("#eu").oninput = () => localStorage.setItem("fila_eu", $("#eu").value);
+$("#dia").value = new Date().toLocaleDateString("sv");
+
+document.querySelectorAll("nav button").forEach(b => b.onclick = () => {
+  document.querySelectorAll("nav button").forEach(x => x.classList.toggle("on", x === b));
+  ["vFila", "vRel", "vTipos"].forEach(v => $("#" + v).hidden = v !== b.dataset.v);
+});
+
+const inicioDia = () => { const d = new Date(); d.setHours(0, 0, 0, 0); return d.toISOString(); };
+
+async function carregar() {
+  try {
+    [fila, tipos] = await Promise.all([api("fila?criado_em=gte." + inicioDia() + "&order=criado_em.asc"), api("tipos?order=nome")]);
+    $("#net").className = "ok"; $("#net").textContent = "Conectado";
+    const s = JSON.stringify([fila, tipos]);
+    if (s !== last) { last = s; desenhar(); }
+  } catch (e) { $("#net").className = "off"; $("#net").textContent = "Sem conexão. Tentando de novo…"; }
+}
+
+function card(f) {
+  const tag = f.preferencial ? '<span class="tag">Preferencial</span>' : "";
+  const base = `${esc(f.tipo)} · ${f.origem === "qr" ? "QR code" : "Balcão"}`;
+  let info, btn;
+  if (f.status === "aguardando") {
+    info = `Espera <b data-since="${f.criado_em}"></b>`;
+    btn = `<button class="p" onclick="chamar(${f.id})">Chamar</button>`;
+  } else if (f.status === "chamado") {
+    info = `Esperou <b>${dur(ms(f.criado_em, f.chamado_em))}</b> · chamado por ${esc(f.atendente)}`;
+    btn = `<button class="p" onclick="mudar(${f.id},'chamado',{status:'atendendo',inicio_em:agora()})">Iniciar atendimento</button>
+           <button class="s" onclick="mudar(${f.id},'chamado',{status:'ausente',fim_em:agora()})">Não compareceu</button>`;
+  } else {
+    info = `Esperou <b>${dur(ms(f.criado_em, f.inicio_em))}</b> · atendimento <b data-since="${f.inicio_em}"></b> · ${esc(f.atendente)}`;
+    btn = `<button class="p" onclick="mudar(${f.id},'atendendo',{status:'finalizado',fim_em:agora()})">Finalizar</button>`;
+  }
+  return `<div class="card ${f.preferencial ? "pref" : ""}"><div class="i"><div class="nm">${esc(f.nome)}${tag}</div><div class="m">${base}</div><div class="m">${info}</div></div><div class="a">${btn}</div></div>`;
+}
+
+function desenhar() {
+  const ativos = tipos.filter(t => t.ativo), sel = $("#tipo").value;
+  $("#tipo").innerHTML = ativos.map(t => `<option>${esc(t.nome)}</option>`).join("");
+  if (ativos.some(t => t.nome === sel)) $("#tipo").value = sel;
+
+  const a = fila.filter(f => f.status === "aguardando").sort((x, y) => (y.preferencial - x.preferencial) || (Date.parse(x.criado_em) - Date.parse(y.criado_em)));
+  const b = fila.filter(f => f.status === "chamado" || f.status === "atendendo");
+  const fin = fila.filter(f => f.status === "finalizado").length;
+  $("#hA").textContent = `Aguardando (${a.length})`;
+  $("#hB").textContent = `Chamados e em atendimento (${b.length}) · finalizados hoje: ${fin}`;
+  $("#lA").innerHTML = a.map(card).join("") || '<div class="vazio">Ninguém aguardando.</div>';
+  $("#lB").innerHTML = b.map(card).join("") || '<div class="vazio">Nenhum atendimento em andamento.</div>';
+
+  $("#lT").innerHTML = '<table><tr><th>Tipo</th><th>Situação</th><th></th></tr>' + tipos.map(t =>
+    `<tr><td>${esc(t.nome)}</td><td>${t.ativo ? "Ativo" : "Desativado"}</td><td><button class="s" onclick="alternaTipo(${t.id},${!t.ativo})">${t.ativo ? "Desativar" : "Ativar"}</button></td></tr>`).join("") + "</table>";
+  tick();
+}
+
+function tick() { document.querySelectorAll("[data-since]").forEach(e => e.textContent = dur(Date.now() - Date.parse(e.dataset.since))); }
+setInterval(tick, 1000);
+setInterval(carregar, 3000);
+
+const agora = () => new Date().toISOString();
+const eu = () => $("#eu").value.trim();
+
+async function mudar(id, de, body) {
+  try {
+    const r = await api(`fila?id=eq.${id}&status=eq.${de}`, { method: "PATCH", body: JSON.stringify(body) });
+    if (!r.length) alert("Outro atendente já alterou este cliente.");
+  } catch (e) { alert("Não foi possível salvar. Verifique a conexão."); }
+  carregar();
+}
+function chamar(id) {
+  if (!eu()) { alert("Digite seu nome no topo da página antes de chamar."); $("#eu").focus(); return; }
+  mudar(id, "aguardando", { status: "chamado", atendente: eu(), chamado_em: agora() });
+}
+
+$("#add").onclick = async () => {
+  const nome = $("#nome").value.trim();
+  if (!nome) { $("#nome").focus(); return; }
+  try {
+    await api("fila", { method: "POST", body: JSON.stringify({ nome, tipo: $("#tipo").value, preferencial: $("#pref").checked, origem: "balcao" }) });
+    $("#nome").value = ""; $("#pref").checked = false; $("#nome").focus(); carregar();
+  } catch (e) { alert("Não foi possível adicionar. Verifique a conexão."); }
+};
+$("#nome").onkeydown = e => { if (e.key === "Enter") $("#add").click(); };
+
+$("#addTipo").onclick = async () => {
+  const nome = $("#novoTipo").value.trim(); if (!nome) return;
+  try { await api("tipos", { method: "POST", body: JSON.stringify({ nome }) }); $("#novoTipo").value = ""; carregar(); }
+  catch (e) { alert("Não foi possível adicionar. Esse tipo já existe?"); }
+};
+async function alternaTipo(id, ativo) { try { await api("tipos?id=eq." + id, { method: "PATCH", body: JSON.stringify({ ativo }) }); } catch (e) {} carregar(); }
+
+// ---- Relatório ----
+const media = a => a.length ? dur(a.reduce((s, x) => s + x, 0) / a.length) : "–";
+function grupo(rows, chave) {
+  const m = {};
+  rows.forEach(r => (m[r[chave] || "–"] ||= []).push(r));
+  return '<table><tr><th>' + (chave === "tipo" ? "Tipo" : "Atendente") + '</th><th>Clientes</th><th>Finalizados</th><th>Espera média</th><th>Atendimento médio</th></tr>' +
+    Object.entries(m).map(([k, v]) => {
+      const fin = v.filter(r => r.status === "finalizado");
+      const esp = v.filter(r => r.chamado_em).map(r => ms(r.criado_em, r.chamado_em));
+      const at = fin.filter(r => r.inicio_em).map(r => ms(r.inicio_em, r.fim_em));
+      return `<tr><td>${esc(k)}</td><td>${v.length}</td><td>${fin.length}</td><td>${media(esp)}</td><td>${media(at)}</td></tr>`;
+    }).join("") + "</table>";
+}
+$("#gerar").onclick = async () => {
+  const ini = new Date($("#dia").value + "T00:00:00"), fim = new Date(ini.getTime() + 864e5);
+  try {
+    relRows = await api(`fila?criado_em=gte.${ini.toISOString()}&criado_em=lt.${fim.toISOString()}&order=criado_em.asc`);
+    $("#relOut").innerHTML = relRows.length ? `<p>${relRows.length} cliente(s) no dia.</p><h2>Por tipo</h2>${grupo(relRows, "tipo")}<h2>Por atendente</h2>${grupo(relRows.filter(r => r.atendente), "atendente")}` : '<div class="vazio">Sem registros nesse dia.</div>';
+  } catch (e) { alert("Não foi possível gerar o relatório."); }
+};
+$("#csv").onclick = () => {
+  if (!relRows.length) { alert("Gere o relatório antes de exportar."); return; }
+  const h = ["Nome", "Tipo", "Preferencial", "Origem", "Situação", "Atendente", "Entrada", "Espera (min)", "Atendimento (min)"];
+  const min = (a, b) => a && b ? (ms(a, b) / 60000).toFixed(1).replace(".", ",") : "";
+  const L = relRows.map(r => [r.nome, r.tipo, r.preferencial ? "Sim" : "Não", r.origem === "qr" ? "QR code" : "Balcão", r.status, r.atendente || "",
+    new Date(r.criado_em).toLocaleString("pt-BR"), min(r.criado_em, r.chamado_em), min(r.inicio_em, r.fim_em)]);
+  const txt = [h, ...L].map(l => l.map(c => `"${String(c).replace(/"/g, '""')}"`).join(";")).join("\r\n");
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob(["\ufeff" + txt], { type: "text/csv;charset=utf-8" }));
+  a.download = `fila_${$("#dia").value}.csv`; a.click();
+};
+
+carregar();
+</script>
+</body>
+</html>

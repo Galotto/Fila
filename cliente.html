@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Fila de atendimento</title>
+<style>
+:root{--ink:#17211e;--paper:#eef1ef;--card:#fff;--brand:#0f5c4d;--amber:#f2b134;--line:#cfd8d4;--mut:#5b6b66}
+@media (prefers-color-scheme:dark){:root{--ink:#e8efec;--paper:#101715;--card:#18221f;--brand:#3fb59b;--line:#2c3a36;--mut:#9fb0aa}}
+*{box-sizing:border-box}
+body{margin:0;font:17px/1.45 system-ui,Segoe UI,Roboto,sans-serif;background:var(--paper);color:var(--ink);min-height:100vh;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+main{max-width:460px;margin:0 auto;padding:24px 20px}
+h1{font-size:26px;margin:8px 0 4px}
+p.s{color:var(--mut);margin:0 0 20px}
+label{display:block;font-weight:600;margin:16px 0 6px}
+input[type=text],select{width:100%;padding:14px;font:inherit;border:1.5px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink)}
+.chk{display:flex;gap:10px;align-items:center;margin:16px 0;font-weight:500}
+.chk input{width:22px;height:22px}
+button{font:inherit;font-weight:700;border:0;border-radius:10px;padding:15px;width:100%;background:var(--brand);color:#fff;cursor:pointer}
+button.g{background:transparent;color:var(--mut);border:1.5px solid var(--line);margin-top:14px;font-weight:500}
+:focus-visible{outline:3px solid var(--amber);outline-offset:2px}
+.pos{background:var(--card);border:1.5px solid var(--line);border-radius:14px;padding:24px;text-align:center;margin:18px 0}
+.pos .n{font-size:64px;font-weight:800;line-height:1;color:var(--brand)}
+.pos small{display:block;color:var(--mut)}
+.err{color:#b3382c;margin-top:12px}
+#call{position:fixed;inset:0;background:var(--brand);color:#fff;display:none;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:24px;z-index:9}
+#call h2{font-size:40px;margin:0 0 10px}
+#call p{font-size:22px;margin:0}
+#call button{background:#fff;color:var(--brand);margin-top:32px;max-width:280px}
+</style>
+</head>
+<body>
+<main>
+  <section id="vForm">
+    <h1>Entre na fila</h1>
+    <p class="s">Informe seus dados e aguarde. Avisaremos aqui quando for a sua vez.</p>
+    <label for="nome">Seu nome</label>
+    <input type="text" id="nome" autocomplete="given-name" maxlength="60">
+    <label for="tipo">Assunto do atendimento</label>
+    <select id="tipo"></select>
+    <label class="chk"><input type="checkbox" id="pref"> Atendimento preferencial</label>
+    <button id="entrar">Entrar na fila</button>
+    <div class="err" id="err" role="alert"></div>
+  </section>
+
+  <section id="vWait" hidden>
+    <h1 id="oi"></h1>
+    <p class="s">Mantenha esta página aberta. O celular vai vibrar e tocar quando você for chamado.</p>
+    <div class="pos"><div class="n" id="pos">–</div><small>posição na fila</small></div>
+    <div class="pos"><div class="n" id="tempo" style="font-size:40px">0:00</div><small>tempo de espera</small></div>
+    <button class="g" id="sair">Sair da fila</button>
+  </section>
+
+  <section id="vFim" hidden>
+    <h1 id="fimT"></h1>
+    <p class="s" id="fimP"></p>
+    <button id="novo">Entrar na fila de novo</button>
+  </section>
+</main>
+
+<div id="call" role="alertdialog" aria-live="assertive">
+  <h2 id="callN"></h2>
+  <p>É a sua vez! Dirija-se ao balcão.</p>
+  <button id="ok">Estou indo</button>
+</div>
+
+<script src="config.js"></script>
+<script>
+const $ = s => document.querySelector(s);
+let id = +localStorage.getItem("fila_id") || null, ac, loop, avisado = false, criado = 0;
+
+function bip() {
+  try { ac = ac || new (window.AudioContext || window.webkitAudioContext)();
+    const o = ac.createOscillator(), g = ac.createGain(); o.connect(g); g.connect(ac.destination);
+    o.frequency.value = 880; g.gain.value = .3; o.start(); o.stop(ac.currentTime + .25); } catch (e) {}
+}
+function mostra(v) { ["vForm", "vWait", "vFim"].forEach(x => $("#" + x).hidden = x !== v); }
+
+async function tipos() {
+  try {
+    const t = await api("tipos?ativo=eq.true&order=nome");
+    $("#tipo").innerHTML = t.map(x => `<option>${esc(x.nome)}</option>`).join("");
+  } catch (e) { $("#err").textContent = "Não foi possível carregar. Atualize a página."; }
+}
+
+$("#entrar").onclick = async () => {
+  const nome = $("#nome").value.trim();
+  if (!nome) { $("#err").textContent = "Digite seu nome."; $("#nome").focus(); return; }
+  bip();
+  if ("Notification" in window && Notification.permission === "default") Notification.requestPermission();
+  try {
+    const r = await api("fila", { method: "POST", body: JSON.stringify({ nome, tipo: $("#tipo").value, preferencial: $("#pref").checked, origem: "qr" }) });
+    id = r[0].id; localStorage.setItem("fila_id", id); avisado = false; $("#err").textContent = ""; checar();
+  } catch (e) { $("#err").textContent = "Não foi possível entrar na fila. Tente novamente."; }
+};
+
+$("#sair").onclick = async () => {
+  if (!confirm("Sair da fila?")) return;
+  try { await api(`fila?id=eq.${id}`, { method: "PATCH", body: JSON.stringify({ status: "desistiu", fim_em: new Date().toISOString() }) }); } catch (e) {}
+  checar();
+};
+$("#novo").onclick = () => { localStorage.removeItem("fila_id"); id = null; mostra("vForm"); };
+$("#ok").onclick = () => { $("#call").style.display = "none"; clearInterval(loop); };
+
+function chamado(nome) {
+  if (avisado) return; avisado = true;
+  $("#callN").textContent = nome; $("#call").style.display = "flex";
+  const t = () => { bip(); navigator.vibrate && navigator.vibrate([400, 200, 400]); };
+  t(); loop = setInterval(t, 3000);
+  if ("Notification" in window && Notification.permission === "granted") new Notification("É a sua vez, " + nome, { body: "Dirija-se ao balcão." });
+}
+
+async function checar() {
+  if (!id) return;
+  try {
+    const r = (await api(`fila?id=eq.${id}`))[0];
+    if (!r) { localStorage.removeItem("fila_id"); id = null; mostra("vForm"); return; }
+    criado = Date.parse(r.criado_em);
+    if (r.status === "aguardando") {
+      mostra("vWait"); $("#oi").textContent = "Olá, " + r.nome;
+      const q = await api("fila?status=eq.aguardando&select=id,preferencial,criado_em");
+      q.sort((a, b) => (b.preferencial - a.preferencial) || (Date.parse(a.criado_em) - Date.parse(b.criado_em)));
+      $("#pos").textContent = q.findIndex(x => x.id === id) + 1 || "–";
+    } else if (r.status === "chamado") {
+      mostra("vWait"); $("#pos").textContent = "Agora"; chamado(r.nome);
+    } else if (r.status === "atendendo") {
+      clearInterval(loop); $("#call").style.display = "none";
+      mostra("vFim"); $("#fimT").textContent = "Você está em atendimento"; $("#fimP").textContent = "Obrigado por aguardar.";
+    } else {
+      clearInterval(loop); $("#call").style.display = "none";
+      mostra("vFim");
+      const msg = { finalizado: ["Atendimento finalizado", "Obrigado pela visita!"], ausente: ["Você foi chamado e não respondeu", "Se ainda precisa de atendimento, entre na fila novamente."], desistiu: ["Você saiu da fila", ""] }[r.status];
+      $("#fimT").textContent = msg[0]; $("#fimP").textContent = msg[1];
+      localStorage.removeItem("fila_id"); id = null;
+    }
+  } catch (e) {}
+}
+
+setInterval(() => { if (!$("#vWait").hidden && criado) $("#tempo").textContent = dur(Date.now() - criado); }, 1000);
+setInterval(checar, 3000);
+tipos().then(() => { if (id) checar(); });
+</script>
+</body>
+</html>
