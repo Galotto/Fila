@@ -1,5 +1,5 @@
 // ====== EDITE SÓ ESTAS DUAS LINHAS ======
-const SUPABASE_URL = "https://kvunejoaimjuxepbfteb.supabase.co/rest/v1/";      // ex.: https://abcdxyz.supabase.co
+const SUPABASE_URL = "https://kvunejoaimjuxepbfteb.supabase.co";
 const SUPABASE_KEY = "sb_publishable_Vgwl2qbsV_AiZkpiSpb7tA_nj58UWwN";
 // ========================================
 
