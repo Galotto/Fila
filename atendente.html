@@ -3,21 +3,22 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Fila · Painel do atendente</title>
+<title>Moover · Fila de atendimento</title>
 <style>
-:root{--ink:#17211e;--paper:#eef1ef;--card:#fff;--brand:#0f5c4d;--amber:#f2b134;--line:#cfd8d4;--mut:#5b6b66;--red:#b3382c}
-@media (prefers-color-scheme:dark){:root{--ink:#e8efec;--paper:#101715;--card:#18221f;--brand:#3fb59b;--line:#2c3a36;--mut:#9fb0aa;--red:#e5766a}}
+:root{--ink:#101a3a;--paper:#f4f6fb;--card:#fff;--brand:#0146e8;--amber:#fff200;--line:#cdd5ea;--mut:#55608a;--red:#b3382c}
 *{box-sizing:border-box}
 body{margin:0;font:15px/1.4 system-ui,Segoe UI,Roboto,sans-serif;background:var(--paper);color:var(--ink)}
-header{display:flex;flex-wrap:wrap;gap:12px;align-items:center;padding:12px 20px;background:var(--card);border-bottom:1.5px solid var(--line)}
-header h1{font-size:18px;margin:0 auto 0 0}
-nav button{background:none;border:0;font:inherit;font-weight:600;padding:8px 14px;border-radius:8px;cursor:pointer;color:var(--mut)}
+header{display:flex;flex-wrap:wrap;gap:12px;align-items:center;padding:8px 20px;background:var(--amber);border-bottom:4px solid var(--brand)}
+.logo{height:56px;width:56px;display:block}
+header h1{font-size:18px;margin:0 auto 0 0;color:var(--brand)}
+header label{color:var(--brand);font-weight:600}
+nav button{background:none;border:0;font:inherit;font-weight:600;padding:8px 14px;border-radius:8px;cursor:pointer;color:var(--brand)}
 nav button.on{background:var(--brand);color:#fff}
 input,select,button{font:inherit}
 input[type=text],input[type=date],select{padding:9px 10px;border:1.5px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink)}
 button.p{background:var(--brand);color:#fff;border:0;border-radius:8px;padding:9px 16px;font-weight:700;cursor:pointer}
 button.s{background:none;border:1.5px solid var(--line);color:var(--ink);border-radius:8px;padding:8px 12px;cursor:pointer}
-:focus-visible{outline:3px solid var(--amber);outline-offset:2px}
+:focus-visible{outline:3px solid var(--brand);outline-offset:2px}
 #net{font-weight:600;font-size:13px;padding:4px 10px;border-radius:99px}
 #net.ok{background:#d9efe7;color:#0b4a3d}#net.off{background:#f6d8d4;color:#8a2a20}
 main{padding:20px;max-width:1200px;margin:0 auto}
@@ -27,12 +28,12 @@ main{padding:20px;max-width:1200px;margin:0 auto}
 @media(max-width:800px){.cols{grid-template-columns:1fr}}
 h2{font-size:16px;margin:0 0 10px}
 .card{background:var(--card);border:1.5px solid var(--line);border-radius:10px;padding:12px 14px;margin-bottom:10px;display:flex;gap:12px;align-items:center}
-.card.pref{border-left:6px solid var(--amber)}
+.card.pref{border-left:8px solid var(--amber);box-shadow:inset 0 0 0 1.5px var(--brand)}
 .card .i{flex:1;min-width:0}
 .card .nm{font-weight:700;font-size:16px}
 .card .m{color:var(--mut);font-size:13px}
 .card b{font-variant-numeric:tabular-nums;color:var(--ink)}
-.tag{background:var(--amber);color:#3b2b00;font-size:12px;font-weight:700;padding:2px 8px;border-radius:99px;margin-left:6px}
+.tag{background:var(--brand);color:#fff;font-size:12px;font-weight:700;padding:2px 8px;border-radius:99px;margin-left:6px}
 .card .a{display:flex;gap:8px;flex-wrap:wrap}
 .vazio{color:var(--mut);padding:14px 0}
 table{border-collapse:collapse;width:100%;background:var(--card);margin-bottom:20px}
@@ -42,6 +43,7 @@ th,td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:left}
 </head>
 <body>
 <header>
+  <img class="logo" src="logo.png" alt="Moover">
   <h1>Fila de atendimento</h1>
   <label>Atendente: <input type="text" id="eu" placeholder="Seu nome" size="14"></label>
   <span id="net" class="off">Conectando…</span>
