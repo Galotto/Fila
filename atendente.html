@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Moover · Fila de atendimento</title>
 <style>
-:root{--ink:#101a3a;--paper:#f4f6fb;--card:#fff;--brand:#0146e8;--amber:#fff200;--line:#cdd5ea;--mut:#55608a;--red:#b3382c}
+:root{--ink:#101a3a;--paper:#f4f6fb;--card:#fff;--brand:#0146e8;--amber:#fff200;--line:#cdd5ea;--mut:#55608a;--red:#c0271a}
 *{box-sizing:border-box}
 body{margin:0;font:15px/1.4 system-ui,Segoe UI,Roboto,sans-serif;background:var(--paper);color:var(--ink)}
 header{display:flex;flex-wrap:wrap;gap:12px;align-items:center;padding:8px 20px;background:var(--amber);border-bottom:4px solid var(--brand)}
@@ -15,7 +15,8 @@ header label{color:var(--brand);font-weight:600}
 nav button{background:none;border:0;font:inherit;font-weight:600;padding:8px 14px;border-radius:8px;cursor:pointer;color:var(--brand)}
 nav button.on{background:var(--brand);color:#fff}
 input,select,button{font:inherit}
-input[type=text],input[type=date],select{padding:9px 10px;border:1.5px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink)}
+input[type=text],input[type=date],input[type=number],select{padding:9px 10px;border:1.5px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink)}
+input[type=number]{width:80px}
 button.p{background:var(--brand);color:#fff;border:0;border-radius:8px;padding:9px 16px;font-weight:700;cursor:pointer}
 button.s{background:none;border:1.5px solid var(--line);color:var(--ink);border-radius:8px;padding:8px 12px;cursor:pointer}
 :focus-visible{outline:3px solid var(--brand);outline-offset:2px}
@@ -24,21 +25,38 @@ button.s{background:none;border:1.5px solid var(--line);color:var(--ink);border-
 main{padding:20px;max-width:1200px;margin:0 auto}
 .add{display:flex;flex-wrap:wrap;gap:10px;align-items:center;background:var(--card);border:1.5px solid var(--line);border-radius:12px;padding:14px;margin-bottom:20px}
 .add label{display:flex;gap:6px;align-items:center}
+#alerta{background:var(--red);color:#fff;font-weight:700;padding:10px 14px;border-radius:10px;margin-bottom:16px}
 .cols{display:grid;grid-template-columns:1fr 1fr;gap:20px}
 @media(max-width:800px){.cols{grid-template-columns:1fr}}
 h2{font-size:16px;margin:0 0 10px}
 .card{background:var(--card);border:1.5px solid var(--line);border-radius:10px;padding:12px 14px;margin-bottom:10px;display:flex;gap:12px;align-items:center}
 .card.pref{border-left:8px solid var(--amber);box-shadow:inset 0 0 0 1.5px var(--brand)}
+.card.over{border:2.5px solid var(--red);background:#fdecea;box-shadow:none}
 .card .i{flex:1;min-width:0}
 .card .nm{font-weight:700;font-size:16px}
 .card .m{color:var(--mut);font-size:13px}
 .card b{font-variant-numeric:tabular-nums;color:var(--ink)}
+b.over{color:var(--red);font-weight:800}
+.card.over b.over[data-since]{font-size:20px}
+.flag{display:none;color:var(--red);font-weight:800;font-size:12px;margin-left:8px}
+.card.over .flag{display:inline}
 .tag{background:var(--brand);color:#fff;font-size:12px;font-weight:700;padding:2px 8px;border-radius:99px;margin-left:6px}
-.card .a{display:flex;gap:8px;flex-wrap:wrap}
+.card .a{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
 .vazio{color:var(--mut);padding:14px 0}
 table{border-collapse:collapse;width:100%;background:var(--card);margin-bottom:20px}
 th,td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:left}
+th{background:#e8edfb}
 .sc{overflow-x:auto}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:22px}
+.kpi{background:var(--card);border:1.5px solid var(--line);border-radius:10px;padding:12px}
+.kpi b{display:block;font-size:26px;color:var(--brand);font-variant-numeric:tabular-nums}
+.kpi.r b{color:var(--red)}
+.kpi span{color:var(--mut);font-size:13px}
+.bar{background:var(--brand);height:8px;border-radius:4px;min-width:2px;margin-top:4px}
+dialog{border:2px solid var(--brand);border-radius:12px;padding:20px;width:min(92%,400px);color:var(--ink)}
+dialog::backdrop{background:rgba(16,26,58,.5)}
+dialog .a{display:flex;gap:10px;justify-content:flex-end;margin-top:16px}
+dialog select,dialog input{width:100%;margin-top:6px}
 </style>
 </head>
 <body>
@@ -47,10 +65,11 @@ th,td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:left}
   <h1>Fila de atendimento</h1>
   <label>Atendente: <input type="text" id="eu" placeholder="Seu nome" size="14"></label>
   <span id="net" class="off">Conectando…</span>
-  <nav><button data-v="vFila" class="on">Fila</button><button data-v="vRel">Relatório</button><button data-v="vTipos">Tipos</button></nav>
+  <nav><button data-v="vFila" class="on">Fila</button><button data-v="vRel">Relatório</button><button data-v="vTipos">Ajustes</button></nav>
 </header>
 <main>
 <section id="vFila">
+  <div id="alerta" hidden role="alert"></div>
   <div class="add">
     <input type="text" id="nome" placeholder="Nome do cliente" maxlength="60">
     <select id="tipo" aria-label="Tipo de atendimento"></select>
@@ -64,24 +83,57 @@ th,td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:left}
 </section>
 
 <section id="vRel" hidden>
-  <div class="add"><label>Dia: <input type="date" id="dia"></label><button class="p" id="gerar">Ver relatório</button><button class="s" id="csv">Exportar CSV</button></div>
-  <div id="relOut" class="sc"></div>
+  <div class="add">
+    <label>De: <input type="date" id="de"></label><label>até: <input type="date" id="ate"></label>
+    <button class="p" id="gerar">Ver relatório</button>
+    <button class="s" data-p="0">Hoje</button><button class="s" data-p="7">Últimos 7 dias</button><button class="s" data-p="30">Últimos 30 dias</button>
+    <button class="s" id="csv">Exportar CSV</button>
+  </div>
+  <div id="relOut"></div>
 </section>
 
 <section id="vTipos" hidden>
+  <h2>Prazos de alerta (cartão fica vermelho acima deste tempo)</h2>
+  <div class="add">
+    <label>Espera: <input type="number" id="limE" min="1" max="240"> min</label>
+    <label>Atendimento: <input type="number" id="limA" min="1" max="240"> min</label>
+    <button class="p" id="salvaLim">Salvar prazos</button><span id="limOk"></span>
+  </div>
+  <h2>Tipos de atendimento</h2>
   <div class="add"><input type="text" id="novoTipo" placeholder="Novo tipo de atendimento"><button class="p" id="addTipo">Adicionar tipo</button></div>
   <div id="lT"></div>
 </section>
 </main>
 
+<dialog id="dlgC">
+  <h2>Cancelar atendimento</h2>
+  <div id="cN" class="m"></div>
+  <label style="display:block;margin-top:12px">Motivo<select id="cM"></select></label>
+  <input type="text" id="cO" placeholder="Descreva o motivo" maxlength="120" hidden>
+  <div class="a"><button class="s" id="cX">Voltar</button><button class="p" id="cOK">Confirmar cancelamento</button></div>
+</dialog>
+
+<dialog id="dlgF">
+  <h2>Finalizar devolução</h2>
+  <div id="fN" class="m"></div>
+  <label style="display:block;margin-top:12px">Por que o cliente encerrou o contrato? (obrigatório)<select id="fM"></select></label>
+  <input type="text" id="fO" placeholder="Descreva o motivo" maxlength="120" hidden>
+  <div class="a"><button class="s" id="fX">Voltar</button><button class="p" id="fOK">Finalizar atendimento</button></div>
+</dialog>
+
 <script src="config.js"></script>
 <script>
 const $ = s => document.querySelector(s);
-let fila = [], tipos = [], last = "", relRows = [];
+const MOTIVOS = ["Cliente desistiu", "Cliente foi embora", "Cadastro duplicado", "Cadastro por engano", "Atendido por outro canal", "Outro"];
+const NOMES = { aguardando: "Aguardando", chamado: "Chamado", atendendo: "Em atendimento", finalizado: "Finalizado", ausente: "Não compareceu", desistiu: "Desistiu (pelo celular)", cancelado: "Cancelado" };
+let fila = [], tipos = [], lim = { e: 20, a: 20 }, last = "", relRows = [];
 const ms = (a, b) => Date.parse(b) - Date.parse(a);
+const agora = () => new Date().toISOString();
+const eu = () => $("#eu").value.trim();
+const over = (m, l) => m > l * 60000 ? "over" : "";
 $("#eu").value = localStorage.getItem("fila_eu") || "";
 $("#eu").oninput = () => localStorage.setItem("fila_eu", $("#eu").value);
-$("#dia").value = new Date().toLocaleDateString("sv");
+$("#cM").innerHTML = MOTIVOS.map(m => `<option>${m}</option>`).join("");
 
 document.querySelectorAll("nav button").forEach(b => b.onclick = () => {
   document.querySelectorAll("nav button").forEach(x => x.classList.toggle("on", x === b));
@@ -92,9 +144,11 @@ const inicioDia = () => { const d = new Date(); d.setHours(0, 0, 0, 0); return d
 
 async function carregar() {
   try {
-    [fila, tipos] = await Promise.all([api("fila?criado_em=gte." + inicioDia() + "&order=criado_em.asc"), api("tipos?order=nome")]);
+    const [f, t, c] = await Promise.all([api("fila?criado_em=gte." + inicioDia() + "&order=criado_em.asc"), api("tipos?order=nome"), api("config").catch(() => [])]);
+    fila = f; tipos = t;
+    c.forEach(x => { if (x.chave === "limite_espera") lim.e = +x.valor || 20; if (x.chave === "limite_atendimento") lim.a = +x.valor || 20; });
     $("#net").className = "ok"; $("#net").textContent = "Conectado";
-    const s = JSON.stringify([fila, tipos]);
+    const s = JSON.stringify([fila, tipos, lim]);
     if (s !== last) { last = s; desenhar(); }
   } catch (e) { $("#net").className = "off"; $("#net").textContent = "Sem conexão. Tentando de novo…"; }
 }
@@ -102,19 +156,22 @@ async function carregar() {
 function card(f) {
   const tag = f.preferencial ? '<span class="tag">Preferencial</span>' : "";
   const base = `${esc(f.tipo)} · ${f.origem === "qr" ? "QR code" : "Balcão"}`;
+  const cancel = `<button class="s" onclick="cancelar(${f.id})">Cancelar</button>`;
   let info, btn;
   if (f.status === "aguardando") {
-    info = `Espera <b data-since="${f.criado_em}"></b>`;
-    btn = `<button class="p" onclick="chamar(${f.id})">Chamar</button>`;
+    info = `Espera <b data-since="${f.criado_em}" data-lim="${lim.e}"></b>`;
+    btn = `<button class="p" onclick="chamar(${f.id})">Chamar</button>${cancel}`;
   } else if (f.status === "chamado") {
-    info = `Esperou <b>${dur(ms(f.criado_em, f.chamado_em))}</b> · chamado por ${esc(f.atendente)}`;
+    const w = ms(f.criado_em, f.chamado_em);
+    info = `Esperou <b class="${over(w, lim.e)}">${dur(w)}</b> · chamado por ${esc(f.atendente)}`;
     btn = `<button class="p" onclick="mudar(${f.id},'chamado',{status:'atendendo',inicio_em:agora()})">Iniciar atendimento</button>
-           <button class="s" onclick="mudar(${f.id},'chamado',{status:'ausente',fim_em:agora()})">Não compareceu</button>`;
+           <button class="s" onclick="mudar(${f.id},'chamado',{status:'ausente',fim_em:agora()})">Não compareceu</button>${cancel}`;
   } else {
-    info = `Esperou <b>${dur(ms(f.criado_em, f.inicio_em))}</b> · atendimento <b data-since="${f.inicio_em}"></b> · ${esc(f.atendente)}`;
-    btn = `<button class="p" onclick="mudar(${f.id},'atendendo',{status:'finalizado',fim_em:agora()})">Finalizar</button>`;
+    const w = ms(f.criado_em, f.inicio_em);
+    info = `Esperou <b class="${over(w, lim.e)}">${dur(w)}</b> · atendimento <b data-since="${f.inicio_em}" data-lim="${lim.a}"></b> · ${esc(f.atendente)}`;
+    btn = `<button class="p" onclick="finalizar(${f.id})">Finalizar</button>${cancel}`;
   }
-  return `<div class="card ${f.preferencial ? "pref" : ""}"><div class="i"><div class="nm">${esc(f.nome)}${tag}</div><div class="m">${base}</div><div class="m">${info}</div></div><div class="a">${btn}</div></div>`;
+  return `<div class="card ${f.preferencial ? "pref" : ""}"><div class="i"><div class="nm">${esc(f.nome)}${tag}<span class="flag">⚠ Acima do prazo</span></div><div class="m">${base}</div><div class="m">${info}</div></div><div class="a">${btn}</div></div>`;
 }
 
 function desenhar() {
@@ -130,17 +187,26 @@ function desenhar() {
   $("#lA").innerHTML = a.map(card).join("") || '<div class="vazio">Ninguém aguardando.</div>';
   $("#lB").innerHTML = b.map(card).join("") || '<div class="vazio">Nenhum atendimento em andamento.</div>';
 
-  $("#lT").innerHTML = '<table><tr><th>Tipo</th><th>Situação</th><th></th></tr>' + tipos.map(t =>
-    `<tr><td>${esc(t.nome)}</td><td>${t.ativo ? "Ativo" : "Desativado"}</td><td><button class="s" onclick="alternaTipo(${t.id},${!t.ativo})">${t.ativo ? "Desativar" : "Ativar"}</button></td></tr>`).join("") + "</table>";
+  if (document.activeElement.id !== "limE") $("#limE").value = lim.e;
+  if (document.activeElement.id !== "limA") $("#limA").value = lim.a;
+  $("#lT").innerHTML = '<table><tr><th>Tipo</th><th>Situação</th><th>Exige motivo ao finalizar</th><th></th></tr>' + tipos.map(t =>
+    `<tr><td>${esc(t.nome)}</td><td>${t.ativo ? "Ativo" : "Desativado"}</td><td>${t.exige_motivo ? "Sim" : "Não"} <button class="s" onclick="alternaExige(${t.id},${!t.exige_motivo})">${t.exige_motivo ? "Desligar" : "Ligar"}</button></td><td><button class="s" onclick="alternaTipo(${t.id},${!t.ativo})">${t.ativo ? "Desativar" : "Ativar"}</button></td></tr>`).join("") + "</table>";
   tick();
 }
 
-function tick() { document.querySelectorAll("[data-since]").forEach(e => e.textContent = dur(Date.now() - Date.parse(e.dataset.since))); }
+function tick() {
+  document.querySelectorAll("[data-since]").forEach(e => {
+    const t = Date.now() - Date.parse(e.dataset.since);
+    e.textContent = dur(t);
+    e.classList.toggle("over", t > e.dataset.lim * 60000);
+    const c = e.closest(".card"); if (c) c.classList.toggle("over", e.classList.contains("over"));
+  });
+  const n = document.querySelectorAll(".card.over").length;
+  $("#alerta").hidden = !n;
+  if (n) $("#alerta").textContent = `⚠ ${n} cliente(s) acima do prazo (espera: ${lim.e} min · atendimento: ${lim.a} min)`;
+}
 setInterval(tick, 1000);
 setInterval(carregar, 3000);
-
-const agora = () => new Date().toISOString();
-const eu = () => $("#eu").value.trim();
 
 async function mudar(id, de, body) {
   try {
@@ -153,6 +219,43 @@ function chamar(id) {
   if (!eu()) { alert("Digite seu nome no topo da página antes de chamar."); $("#eu").focus(); return; }
   mudar(id, "aguardando", { status: "chamado", atendente: eu(), chamado_em: agora() });
 }
+
+const MOTIVOS_DEV = ["Fim do período contratado", "Troca de veículo", "Problema mecânico", "Insatisfação com o serviço", "Preço / custo", "Não precisa mais do veículo", "Comprou veículo próprio", "Outro"];
+$("#fM").innerHTML = '<option value="">Selecione o motivo…</option>' + MOTIVOS_DEV.map(m => `<option>${m}</option>`).join("");
+let fId;
+function finalizar(id) {
+  const f = fila.find(x => x.id === id); if (!f) return;
+  const t = tipos.find(x => x.nome === f.tipo);
+  const exige = t && ("exige_motivo" in t ? t.exige_motivo : /devolu/i.test(t.nome));
+  if (!exige) { mudar(id, "atendendo", { status: "finalizado", fim_em: agora() }); return; }
+  fId = id; $("#fN").textContent = f.nome + " · " + f.tipo;
+  $("#fM").value = ""; $("#fO").hidden = true; $("#fO").value = ""; $("#dlgF").showModal();
+}
+$("#fM").onchange = () => { $("#fO").hidden = $("#fM").value !== "Outro"; };
+$("#fX").onclick = () => $("#dlgF").close();
+$("#fOK").onclick = async () => {
+  let m = $("#fM").value;
+  if (!m) { alert("Selecione o motivo do encerramento do contrato."); $("#fM").focus(); return; }
+  if (m === "Outro") { m = $("#fO").value.trim(); if (!m) { $("#fO").focus(); return; } }
+  $("#dlgF").close();
+  await mudar(fId, "atendendo", { status: "finalizado", fim_em: agora(), motivo_devolucao: m });
+};
+
+let cId, cDe;
+function cancelar(id) {
+  if (!eu()) { alert("Digite seu nome no topo da página antes de cancelar."); $("#eu").focus(); return; }
+  const f = fila.find(x => x.id === id); if (!f) return;
+  cId = id; cDe = f.status; $("#cN").textContent = f.nome + " · " + f.tipo;
+  $("#cM").value = MOTIVOS[0]; $("#cO").hidden = true; $("#cO").value = ""; $("#dlgC").showModal();
+}
+$("#cM").onchange = () => { $("#cO").hidden = $("#cM").value !== "Outro"; };
+$("#cX").onclick = () => $("#dlgC").close();
+$("#cOK").onclick = async () => {
+  let m = $("#cM").value;
+  if (m === "Outro") { m = $("#cO").value.trim(); if (!m) { $("#cO").focus(); return; } }
+  $("#dlgC").close();
+  await mudar(cId, cDe, { status: "cancelado", fim_em: agora(), motivo_cancelamento: m, cancelado_por: eu() });
+};
 
 $("#add").onclick = async () => {
   const nome = $("#nome").value.trim();
@@ -169,38 +272,97 @@ $("#addTipo").onclick = async () => {
   try { await api("tipos", { method: "POST", body: JSON.stringify({ nome }) }); $("#novoTipo").value = ""; carregar(); }
   catch (e) { alert("Não foi possível adicionar. Esse tipo já existe?"); }
 };
+async function alternaExige(id, v) { try { await api("tipos?id=eq." + id, { method: "PATCH", body: JSON.stringify({ exige_motivo: v }) }); } catch (e) { alert("Não foi possível salvar. Você já rodou o atualizacao2.sql?"); } carregar(); }
 async function alternaTipo(id, ativo) { try { await api("tipos?id=eq." + id, { method: "PATCH", body: JSON.stringify({ ativo }) }); } catch (e) {} carregar(); }
 
-// ---- Relatório ----
-const media = a => a.length ? dur(a.reduce((s, x) => s + x, 0) / a.length) : "–";
-function grupo(rows, chave) {
-  const m = {};
-  rows.forEach(r => (m[r[chave] || "–"] ||= []).push(r));
-  return '<table><tr><th>' + (chave === "tipo" ? "Tipo" : "Atendente") + '</th><th>Clientes</th><th>Finalizados</th><th>Espera média</th><th>Atendimento médio</th></tr>' +
-    Object.entries(m).map(([k, v]) => {
-      const fin = v.filter(r => r.status === "finalizado");
-      const esp = v.filter(r => r.chamado_em).map(r => ms(r.criado_em, r.chamado_em));
-      const at = fin.filter(r => r.inicio_em).map(r => ms(r.inicio_em, r.fim_em));
-      return `<tr><td>${esc(k)}</td><td>${v.length}</td><td>${fin.length}</td><td>${media(esp)}</td><td>${media(at)}</td></tr>`;
-    }).join("") + "</table>";
-}
-$("#gerar").onclick = async () => {
-  const ini = new Date($("#dia").value + "T00:00:00"), fim = new Date(ini.getTime() + 864e5);
+$("#salvaLim").onclick = async () => {
+  const e = Math.round(+$("#limE").value), a = Math.round(+$("#limA").value);
+  if (!(e > 0 && a > 0)) { alert("Informe os minutos (maior que zero)."); return; }
   try {
-    relRows = await api(`fila?criado_em=gte.${ini.toISOString()}&criado_em=lt.${fim.toISOString()}&order=criado_em.asc`);
-    $("#relOut").innerHTML = relRows.length ? `<p>${relRows.length} cliente(s) no dia.</p><h2>Por tipo</h2>${grupo(relRows, "tipo")}<h2>Por atendente</h2>${grupo(relRows.filter(r => r.atendente), "atendente")}` : '<div class="vazio">Sem registros nesse dia.</div>';
-  } catch (e) { alert("Não foi possível gerar o relatório."); }
+    const r1 = await api("config?chave=eq.limite_espera", { method: "PATCH", body: JSON.stringify({ valor: String(e) }) });
+    const r2 = await api("config?chave=eq.limite_atendimento", { method: "PATCH", body: JSON.stringify({ valor: String(a) }) });
+    if (!r1.length || !r2.length) throw 0;
+    $("#limOk").textContent = "Salvo."; setTimeout(() => $("#limOk").textContent = "", 3000);
+  } catch (x) { alert("Não foi possível salvar. Você já rodou o arquivo atualizacao.sql no Supabase?"); }
+  carregar();
 };
+
+// ================= RELATÓRIO =================
+const dia = d => new Date(d).toLocaleDateString("sv");
+const media = a => a.length ? dur(a.reduce((s, x) => s + x, 0) / a.length) : "–";
+const pct = (a, b) => b ? Math.round(a / b * 100) + "%" : "–";
+$("#de").value = $("#ate").value = dia(new Date());
+document.querySelectorAll("[data-p]").forEach(b => b.onclick = () => {
+  const d = new Date(); d.setDate(d.getDate() - +b.dataset.p); $("#de").value = dia(d); $("#ate").value = dia(new Date()); $("#gerar").click();
+});
+
+async function todos(q) {
+  let o = 0, out = [];
+  for (;;) { const r = await api(q + `&limit=1000&offset=${o}`); out = out.concat(r); if (r.length < 1000) return out; o += 1000; }
+}
+function stats(v) {
+  const fin = v.filter(r => r.status === "finalizado");
+  return { n: v.length, fin: fin.length, cx: v.filter(r => r.status === "cancelado").length, aus: v.filter(r => r.status === "ausente").length, des: v.filter(r => r.status === "desistiu").length,
+    esp: v.filter(r => r.chamado_em).map(r => ms(r.criado_em, r.chamado_em)), at: fin.filter(r => r.inicio_em).map(r => ms(r.inicio_em, r.fim_em)) };
+}
+const tab = (cab, linhas) => `<div class="sc"><table><tr>${cab.map(c => `<th>${c}</th>`).join("")}</tr>${linhas.join("")}</table></div>`;
+function agrupar(rows, fn) { const m = {}; rows.forEach(r => (m[fn(r)] ||= []).push(r)); return Object.entries(m); }
+
+function ranking(rows, fn, titulo, rotulo) {
+  const L = agrupar(rows, fn).sort((a, b) => b[1].length - a[1].length), mx = L.length ? L[0][1].length : 1;
+  return `<h2>${titulo}</h2>` + tab([rotulo, "Clientes", "%", "Finalizados", "Cancelados", "Espera média", "Atend. médio"], L.map(([k, v]) => {
+    const s = stats(v);
+    return `<tr><td>${esc(k)}</td><td>${v.length}<div class="bar" style="width:${v.length / mx * 100}%"></div></td><td>${pct(v.length, rows.length)}</td><td>${s.fin}</td><td>${s.cx}</td><td>${media(s.esp)}</td><td>${media(s.at)}</td></tr>`;
+  }));
+}
+
+$("#gerar").onclick = async () => {
+  const ini = new Date($("#de").value + "T00:00:00"), fim = new Date(new Date($("#ate").value + "T00:00:00").getTime() + 864e5);
+  if (!(ini < fim)) { alert("Confira as datas."); return; }
+  $("#relOut").innerHTML = '<div class="vazio">Carregando…</div>';
+  try { relRows = await todos(`fila?criado_em=gte.${ini.toISOString()}&criado_em=lt.${fim.toISOString()}&order=criado_em.asc,id.asc`); }
+  catch (e) { alert("Não foi possível gerar o relatório."); $("#relOut").innerHTML = ""; return; }
+  const R = relRows;
+  if (!R.length) { $("#relOut").innerHTML = '<div class="vazio">Sem registros neste período.</div>'; return; }
+  const s = stats(R), ae = s.esp.filter(x => x > lim.e * 60000).length, aa = s.at.filter(x => x > lim.a * 60000).length;
+  const K = (v, l, r) => `<div class="kpi ${r ? "r" : ""}"><b>${v}</b><span>${l}</span></div>`;
+  let h = '<div class="kpis">' + K(s.n, "Clientes no período") + K(s.fin, "Atendimentos finalizados") + K(s.cx, "Cancelados") + K(s.aus, "Não compareceram") + K(s.des, "Desistiram pelo celular") +
+    K(media(s.esp), "Espera média") + K(media(s.at), "Atendimento médio") + K(s.esp.length ? dur(Math.max(...s.esp)) : "–", "Maior espera") +
+    K(`${ae} (${pct(ae, s.esp.length)})`, `Esperas acima de ${lim.e} min`, ae) + K(`${aa} (${pct(aa, s.at.length)})`, `Atendimentos acima de ${lim.a} min`, aa) +
+    K(R.filter(r => r.preferencial).length, "Preferenciais") + K(R.filter(r => r.origem === "qr").length, "Entraram pelo QR code") + "</div>";
+
+  const D = agrupar(R, r => dia(r.criado_em)).sort((a, b) => a[0] < b[0] ? -1 : 1);
+  h += "<h2>Por dia</h2>" + tab(["Data", "Clientes", "Finalizados", "Cancelados", "Não compareceram", "Espera média", "Atend. médio"], D.map(([k, v]) => {
+    const t = stats(v); return `<tr><td>${new Date(k + "T12:00:00").toLocaleDateString("pt-BR")}</td><td>${t.n}</td><td>${t.fin}</td><td>${t.cx}</td><td>${t.aus}</td><td>${media(t.esp)}</td><td>${media(t.at)}</td></tr>`;
+  }));
+  h += ranking(R, r => r.tipo, "Principais motivos de atendimento", "Tipo");
+  h += ranking(R.filter(r => r.atendente), r => r.atendente, "Por atendente", "Atendente");
+
+  const C = R.filter(r => r.status === "cancelado");
+  if (C.length) {
+    const L = agrupar(C, r => r.motivo_cancelamento || "Sem motivo").sort((a, b) => b[1].length - a[1].length);
+    h += "<h2>Motivos de cancelamento</h2>" + tab(["Motivo", "Quantidade", "%"], L.map(([k, v]) => `<tr><td>${esc(k)}</td><td>${v.length}</td><td>${pct(v.length, C.length)}</td></tr>`));
+  }
+  const V = R.filter(r => r.motivo_devolucao);
+  if (V.length) {
+    const L = agrupar(V, r => r.motivo_devolucao).sort((a, b) => b[1].length - a[1].length), mv = L[0][1].length;
+    h += "<h2>Motivos de encerramento de contrato (devoluções)</h2>" + tab(["Motivo", "Quantidade", "%"], L.map(([k, v]) => `<tr><td>${esc(k)}</td><td>${v.length}<div class="bar" style="width:${v.length / mv * 100}%"></div></td><td>${pct(v.length, V.length)}</td></tr>`));
+  }
+  const H = Array.from({ length: 24 }, (_, i) => R.filter(r => new Date(r.criado_em).getHours() === i).length), mh = Math.max(...H);
+  h += "<h2>Horários de maior movimento</h2>" + tab(["Horário", "Clientes que entraram na fila"], H.map((n, i) => n ? `<tr><td>${String(i).padStart(2, "0")}h</td><td>${n}<div class="bar" style="width:${n / mh * 100}%"></div></td></tr>` : "").filter(Boolean));
+  $("#relOut").innerHTML = h;
+};
+
 $("#csv").onclick = () => {
   if (!relRows.length) { alert("Gere o relatório antes de exportar."); return; }
-  const h = ["Nome", "Tipo", "Preferencial", "Origem", "Situação", "Atendente", "Entrada", "Espera (min)", "Atendimento (min)"];
+  const cab = ["Nome", "Tipo", "Preferencial", "Origem", "Situação", "Atendente", "Entrada", "Espera (min)", "Atendimento (min)", "Motivo do cancelamento", "Cancelado por", "Motivo da devolução"];
   const min = (a, b) => a && b ? (ms(a, b) / 60000).toFixed(1).replace(".", ",") : "";
-  const L = relRows.map(r => [r.nome, r.tipo, r.preferencial ? "Sim" : "Não", r.origem === "qr" ? "QR code" : "Balcão", r.status, r.atendente || "",
-    new Date(r.criado_em).toLocaleString("pt-BR"), min(r.criado_em, r.chamado_em), min(r.inicio_em, r.fim_em)]);
-  const txt = [h, ...L].map(l => l.map(c => `"${String(c).replace(/"/g, '""')}"`).join(";")).join("\r\n");
+  const L = relRows.map(r => [r.nome, r.tipo, r.preferencial ? "Sim" : "Não", r.origem === "qr" ? "QR code" : "Balcão", NOMES[r.status] || r.status, r.atendente || "",
+    new Date(r.criado_em).toLocaleString("pt-BR"), min(r.criado_em, r.chamado_em), min(r.inicio_em, r.fim_em), r.motivo_cancelamento || "", r.cancelado_por || "", r.motivo_devolucao || ""]);
+  const txt = [cab, ...L].map(l => l.map(c => `"${String(c).replace(/"/g, '""')}"`).join(";")).join("\r\n");
   const a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob(["\ufeff" + txt], { type: "text/csv;charset=utf-8" }));
-  a.download = `fila_${$("#dia").value}.csv`; a.click();
+  a.download = `fila_${$("#de").value}_a_${$("#ate").value}.csv`; a.click();
 };
 
 carregar();

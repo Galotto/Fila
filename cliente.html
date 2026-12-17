@@ -132,7 +132,7 @@ async function checar() {
     } else {
       clearInterval(loop); $("#call").style.display = "none";
       mostra("vFim");
-      const msg = { finalizado: ["Atendimento finalizado", "Obrigado pela visita!"], ausente: ["Você foi chamado e não respondeu", "Se ainda precisa de atendimento, entre na fila novamente."], desistiu: ["Você saiu da fila", ""] }[r.status];
+      const msg = { finalizado: ["Atendimento finalizado", "Obrigado pela visita!"], ausente: ["Você foi chamado e não respondeu", "Se ainda precisa de atendimento, entre na fila novamente."], desistiu: ["Você saiu da fila", ""], cancelado: ["Seu atendimento foi cancelado", "Se ainda precisa de atendimento, entre na fila novamente."] }[r.status];
       $("#fimT").textContent = msg[0]; $("#fimP").textContent = msg[1];
       localStorage.removeItem("fila_id"); id = null;
     }
