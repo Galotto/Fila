@@ -40,7 +40,6 @@ button.g{background:transparent;color:var(--mut);border:1.5px solid var(--line);
     <input type="text" id="nome" autocomplete="given-name" maxlength="60">
     <label for="tipo">Assunto do atendimento</label>
     <select id="tipo"></select>
-    <label class="chk"><input type="checkbox" id="pref"> Atendimento preferencial</label>
     <button id="entrar">Entrar na fila</button>
     <div class="err" id="err" role="alert"></div>
   </section>
@@ -81,7 +80,8 @@ function mostra(v) { ["vForm", "vWait", "vFim"].forEach(x => $("#" + x).hidden =
 
 async function tipos() {
   try {
-    const t = await api("tipos?ativo=eq.true&order=nome");
+    const t = await
+apiCliente("tipos?ativo=eq.true&order=nome");
     $("#tipo").innerHTML = t.map(x => `<option>${esc(x.nome)}</option>`).join("");
   } catch (e) { $("#err").textContent = "Não foi possível carregar. Atualize a página."; }
 }
@@ -92,14 +92,15 @@ $("#entrar").onclick = async () => {
   bip();
   if ("Notification" in window && Notification.permission === "default") Notification.requestPermission();
   try {
-    const r = await api("fila", { method: "POST", body: JSON.stringify({ nome, tipo: $("#tipo").value, preferencial: $("#pref").checked, origem: "qr" }) });
+    await sessaoCliente();
+    const r = await apiCliente("fila", { method: "POST", body: JSON.stringify({ user_id: usuarioCliente(), nome, tipo: $("#tipo").value, origem: "qr" }) });
     id = r[0].id; localStorage.setItem("fila_id", id); avisado = false; $("#err").textContent = ""; checar();
   } catch (e) { $("#err").textContent = "Não foi possível entrar na fila. Tente novamente."; }
 };
 
 $("#sair").onclick = async () => {
   if (!confirm("Sair da fila?")) return;
-  try { await api(`fila?id=eq.${id}`, { method: "PATCH", body: JSON.stringify({ status: "desistiu", fim_em: new Date().toISOString() }) }); } catch (e) {}
+  try { await apiCliente("rpc/sair_da_fila", { method: "POST", body: JSON.stringify({ p_id: id }) }); } catch (e) {}
   checar();
 };
 $("#novo").onclick = () => { localStorage.removeItem("fila_id"); id = null; mostra("vForm"); };
@@ -116,16 +117,18 @@ function chamado(nome) {
 async function checar() {
   if (!id) return;
   try {
-    const r = (await api(`fila?id=eq.${id}`))[0];
+    const r = (await apiCliente(`fila?id=eq.${id}`))[0];
     if (!r) { localStorage.removeItem("fila_id"); id = null; mostra("vForm"); return; }
     criado = Date.parse(r.criado_em);
-    if (r.status === "aguardando") {
+        if (r.status === "aguardando") {
       mostra("vWait"); $("#oi").textContent = "Olá, " + r.nome;
-      const q = await api("fila?status=eq.aguardando&select=id,preferencial,criado_em");
-      q.sort((a, b) => (b.preferencial - a.preferencial) || (Date.parse(a.criado_em) - Date.parse(b.criado_em)));
-      $("#pos").textContent = q.findIndex(x => x.id === id) + 1 || "–";
+      $("#sair").hidden = false;
+      const pos = await apiCliente("rpc/minha_posicao", { method: "POST", body: JSON.stringify({ p_id: id }) });
+      $("#pos").textContent = pos || "–";
     } else if (r.status === "chamado") {
-      mostra("vWait"); $("#pos").textContent = "Agora"; chamado(r.nome);
+      mostra("vWait");
+      $("#sair").hidden = true;
+      $("#pos").textContent = "Agora"; chamado(r.nome);
     } else if (r.status === "atendendo") {
       clearInterval(loop); $("#call").style.display = "none";
       mostra("vFim"); $("#fimT").textContent = "Você está em atendimento"; $("#fimP").textContent = "Obrigado por aguardar.";
@@ -139,9 +142,11 @@ async function checar() {
   } catch (e) {}
 }
 
-setInterval(() => { if (!$("#vWait").hidden && criado) $("#tempo").textContent = dur(Date.now() - criado); }, 1000);
+setInterval(() => { if
+(!$("#vWait").hidden && criado) $("#tempo").textContent = dur(Date.now() - criado); }, 1000);
 setInterval(checar, 3000);
-tipos().then(() => { if (id) checar(); });
+sessaoCliente().then(() => tipos()).then(() => { if (id) checar(); })
+  .catch(e => { $("#err").textContent = e.message || "Não foi possível carregar. Atualize a página."; });
 </script>
 </body>
 </html>
