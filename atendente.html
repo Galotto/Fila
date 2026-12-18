@@ -4,6 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Moover · Fila de atendimento</title>
+<link rel="icon" type="image/png" href="logo.png">
+<link rel="apple-touch-icon" href="logo.png">
 <style>
 :root{--ink:#101a3a;--paper:#f4f6fb;--card:#fff;--brand:#0146e8;--amber:#fff200;--line:#cdd5ea;--mut:#55608a;--red:#c0271a}
 *{box-sizing:border-box}
@@ -11,7 +13,7 @@ body{margin:0;font:15px/1.4 system-ui,Segoe UI,Roboto,sans-serif;background:var(
 header{display:flex;flex-wrap:wrap;gap:12px;align-items:center;padding:8px 20px;background:var(--amber);border-bottom:4px solid var(--brand)}
 .logo{height:56px;width:56px;display:block}
 header h1{font-size:18px;margin:0 auto 0 0;color:var(--brand)}
-header label{color:var(--brand);font-weight:600}
+#who{color:var(--brand);font-weight:600}
 nav button{background:none;border:0;font:inherit;font-weight:600;padding:8px 14px;border-radius:8px;cursor:pointer;color:var(--brand)}
 nav button.on{background:var(--brand);color:#fff}
 input,select,button{font:inherit}
@@ -43,6 +45,7 @@ b.over{color:var(--red);font-weight:800}
 .card.over .flag{display:inline}
 .tag{background:var(--brand);color:#fff;font-size:12px;font-weight:700;padding:2px 8px;border-radius:99px;margin-left:6px}
 .card .a{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+.hist{margin-top:4px;padding-top:4px;border-top:1px dashed var(--line)}
 .vazio{color:var(--mut);padding:14px 0}
 table{border-collapse:collapse;width:100%;background:var(--card);margin-bottom:20px}
 th,td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:left}
@@ -56,15 +59,18 @@ th{background:#e8edfb}
 .bar{background:var(--brand);height:8px;border-radius:4px;min-width:2px;margin-top:4px}
 dialog{border:2px solid var(--brand);border-radius:12px;padding:20px;width:min(92%,400px);color:var(--ink)}
 dialog::backdrop{background:rgba(16,26,58,.5)}
+dialog h2{font-size:18px;margin:0 0 8px}
+dialog .m{color:var(--mut);font-size:14px}
 dialog .a{display:flex;gap:10px;justify-content:flex-end;margin-top:16px}
 dialog select,dialog input{width:100%;margin-top:6px}
+#toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--ink);color:#fff;padding:12px 18px;border-radius:10px;font-weight:600;max-width:90%;z-index:20;box-shadow:0 4px 16px rgba(0,0,0,.25)}
 </style>
 </head>
 <body>
 <header>
   <img class="logo" src="logo.png" alt="Moover">
   <h1>Fila de atendimento</h1>
-  <label id="lblEu" hidden>Atendente: <input type="text" id="eu" placeholder="Seu nome" size="14"></label>
+  <span id="who" hidden></span>
   <span id="net" class="off" hidden>Conectando…</span>
   <nav id="nav" hidden><button data-v="vFila" class="on">Fila</button><button data-v="vOficina">Oficina</button><button data-v="vRel">Relatório</button><button data-v="vTipos">Ajustes</button></nav>
   <button class="s" id="saiConta" hidden>Sair</button>
@@ -138,6 +144,21 @@ dialog select,dialog input{width:100%;margin-top:6px}
 </section>
 </main>
 
+<div id="toast" role="status" aria-live="polite" hidden></div>
+
+<dialog id="dlgOk" aria-labelledby="okT">
+  <h2 id="okT"></h2>
+  <p id="okM" class="m" style="margin:0"></p>
+  <div class="a"><button class="s" id="okNo">Voltar</button><button class="p" id="okYes">Confirmar</button></div>
+</dialog>
+
+<dialog id="dlgSenha" aria-labelledby="senT">
+  <h2 id="senT">Redefinir senha</h2>
+  <p id="senW" class="m" style="margin:0"></p>
+  <label style="display:block;margin-top:12px">Nova senha (mín. 6 caracteres)<input type="password" id="senNova" maxlength="72" autocomplete="new-password"></label>
+  <div class="a"><button class="s" id="senNo">Cancelar</button><button class="p" id="senYes">Salvar senha</button></div>
+</dialog>
+
 <dialog id="dlgC">
   <h2>Cancelar atendimento</h2>
   <div id="cN" class="m"></div>
@@ -158,16 +179,52 @@ dialog select,dialog input{width:100%;margin-top:6px}
 <script>
 const $ = s => document.querySelector(s);
 const MOTIVOS = ["Cliente desistiu", "Cliente foi embora", "Cadastro duplicado", "Cadastro por engano", "Atendido por outro canal", "Outro"];
-const NOMES = { aguardando: "Aguardando", chamado: "Chamado", atendendo: "Em atendimento", finalizado: "Finalizado", ausente: "Não compareceu", desistiu: "Desistiu (pelo celular)", cancelado: "Cancelado", oficina_orcamento: "Oficina: aguardando orçamento", oficina_aprovado: "Oficina: aprovado", oficina_finalizado: "Oficina: finalizado" };
-let fila = [], tipos = [], lim = { e: 20, a: 20 }, last = "", relRows = [], logado = false, papel = null;
+const NOMES = { aguardando: "Aguardando", chamado: "Chamado", atendendo: "Em atendimento", finalizado: "Finalizado", ausente: "Não compareceu", desistiu: "Desistiu (pelo celular)", cancelado: "Cancelado", oficina_orcamento: "Oficina: aguardando orçamento", oficina_aprovado: "Oficina: aprovado", oficina_finalizado: "Oficina: finalizado", oficina_recusado: "Oficina: cliente não aprovou / retirou" };
+const HIST_NOMES = { aguardando: "Voltou para a fila", oficina_orcamento: "Aguardando orçamento", oficina_aprovado: "Orçamento aprovado", oficina_finalizado: "Finalizado", oficina_recusado: "Cliente não aprovou / retirou" };
+let fila = [], tipos = [], lim = { e: 20, a: 20 }, last = "", relRows = [], logado = false, papel = null, meuLogin = "", hist = [];
 let loja = { lat: null, lng: null, raio: 150 }, lojaEditada = false;
 const ms = (a, b) => Date.parse(b) - Date.parse(a);
 const agora = () => new Date().toISOString();
-const eu = () => $("#eu").value.trim();
+const eu = () => meuLogin;
 const over = (m, l) => m > l * 60000 ? "over" : "";
-$("#eu").value = localStorage.getItem("fila_eu") || "";
-$("#eu").oninput = () => localStorage.setItem("fila_eu", $("#eu").value);
 $("#cM").innerHTML = MOTIVOS.map(m => `<option>${m}</option>`).join("");
+
+// ---------- Avisos e diálogos do próprio sistema ----------
+let toastT;
+function avisar(msg) {
+  const t = $("#toast"); t.textContent = msg; t.hidden = false;
+  clearTimeout(toastT); toastT = setTimeout(() => { t.hidden = true; }, 4000);
+}
+function confirmar(titulo, msg, okTxt) {
+  return new Promise(ok => {
+    const d = $("#dlgOk");
+    $("#okT").textContent = titulo || "";
+    $("#okM").textContent = msg || "";
+    $("#okYes").textContent = okTxt || "Confirmar";
+    const fim = v => { $("#okYes").onclick = null; $("#okNo").onclick = null; d.oncancel = null; d.close(); ok(v); };
+    $("#okYes").onclick = () => fim(true);
+    $("#okNo").onclick = () => fim(false);
+    d.oncancel = e => { e.preventDefault(); fim(false); };
+    d.showModal();
+  });
+}
+function dialogSenha(usuario) {
+  return new Promise(ok => {
+    const d = $("#dlgSenha"), inp = $("#senNova");
+    $("#senW").textContent = "Nova senha para " + usuario + ". As sessões abertas desse login serão encerradas.";
+    inp.value = "";
+    const fim = v => { $("#senYes").onclick = null; $("#senNo").onclick = null; d.oncancel = null; d.close(); ok(v); };
+    $("#senYes").onclick = () => {
+      const v = inp.value;
+      if (v.length < 6) { avisar("A senha precisa ter pelo menos 6 caracteres."); inp.focus(); return; }
+      fim(v);
+    };
+    $("#senNo").onclick = () => fim(null);
+    d.oncancel = e => { e.preventDefault(); fim(null); };
+    d.showModal();
+    setTimeout(() => inp.focus(), 0);
+  });
+}
 
 document.querySelectorAll("nav button").forEach(b => b.onclick = () => {
   document.querySelectorAll("nav button").forEach(x => x.classList.toggle("on", x === b));
@@ -181,7 +238,9 @@ async function carregar() {
   if (!logado) return;
   try {
     const [f, t, c] = await Promise.all([api("fila?or=(criado_em.gte." + inicioDia() + ",status.in.(oficina_orcamento,oficina_aprovado))&order=criado_em.asc"), api("tipos?order=nome"), api("config").catch(() => [])]);
-    fila = f; tipos = t;
+    const ids = f.filter(x => x.oficina_em).map(x => x.id);
+    const h = ids.length ? await api(`oficina_historico?fila_id=in.(${ids.join(",")})&order=em.asc`).catch(() => []) : [];
+    fila = f; tipos = t; hist = h;
     c.forEach(x => {
       if (x.chave === "limite_espera") lim.e = +x.valor || 20;
       if (x.chave === "limite_atendimento") lim.a = +x.valor || 20;
@@ -191,10 +250,10 @@ async function carregar() {
     });
     preencherLoja();
     $("#net").className = "ok"; $("#net").textContent = "Conectado";
-    const s = JSON.stringify([fila, tipos, lim]);
+    const s = JSON.stringify([fila, tipos, lim, hist]);
     if (s !== last) { last = s; desenhar(); }
   } catch (e) {
-    if (e.status === 401) { sairAtendente(); mostrarLogin("Sua sessão expirou. Entre novamente."); return; }
+    if (e.status === 401) { sairAtendente(); fila = []; last = ""; mostrarLogin("Sua sessão expirou. Entre novamente."); return; }
     $("#net").className = "off"; $("#net").textContent = "Sem conexão. Tentando de novo…";
   }
 }
@@ -245,19 +304,33 @@ function desenhar() {
   tick();
 }
 
+const historicoDe = id => hist.filter(x => x.fila_id === id);
+const hora = d => new Date(d).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+
 function ofCard(f) {
-  const opcoes = [["oficina_orcamento", "Aguardando orçamento"], ["oficina_aprovado", "Aprovado"], ["oficina_finalizado", "Finalizado"]];
-  return `<div class="card"><div class="i"><div class="nm">${esc(f.nome)}<span class="tag">Oficina</span></div><div class="m">${esc(f.tipo)} · encaminhado por ${esc(f.atendente || "–")}</div><div class="m">Na oficina há <b data-since="${f.oficina_em || f.inicio_em || f.criado_em}" data-lim="9999999"></b></div></div><div class="a"><select aria-label="Status na oficina" onchange="oficinaStatus(${f.id},'${f.status}',this.value)">${opcoes.map(([v, l]) => `<option value="${v}"${v === f.status ? " selected" : ""}>${l}</option>`).join("")}</select></div></div>`;
+  const opcoes = [["oficina_orcamento", "Aguardando orçamento"], ["oficina_aprovado", "Aprovado"], ["oficina_finalizado", "Finalizado"], ["oficina_recusado", "Cliente não aprovou / retirou"]];
+  const h = historicoDe(f.id);
+  const histHtml = h.length
+    ? `<div class="m hist"><b>Histórico:</b> ${h.map(x => `${esc(HIST_NOMES[x.para] || x.para)} · ${esc(x.por || "–")} · ${hora(x.em)}`).join(" · ")}</div>`
+    : "";
+  const aprov = f.oficina_aprovado_em ? ` · aprovado às ${hora(f.oficina_aprovado_em)}` : "";
+  return `<div class="card"><div class="i"><div class="nm">${esc(f.nome)}<span class="tag">Oficina</span></div><div class="m">${esc(f.tipo)} · encaminhado por ${esc(f.atendente || "–")}${aprov}</div><div class="m">Na oficina há <b data-since="${f.oficina_em || f.inicio_em || f.criado_em}" data-lim="9999999"></b></div>${histHtml}</div><div class="a"><select aria-label="Status na oficina" onchange="oficinaStatus(${f.id},'${f.status}',this.value)">${opcoes.map(([v, l]) => `<option value="${v}"${v === f.status ? " selected" : ""}>${l}</option>`).join("")}</select><button class="s" onclick="voltarParaFila(${f.id},'${f.status}')">Voltar para a fila</button></div></div>`;
 }
 
-function encaminhar(id) {
-  if (!confirm("Encaminhar este cliente para a oficina interna?")) return;
-  mudar(id, "atendendo", { status: "oficina_orcamento", oficina_em: agora() });
+async function encaminhar(id) {
+  if (!(await confirmar("Encaminhar para a oficina", "Encaminhar este cliente para a oficina interna?", "Encaminhar"))) return;
+  await mudar(id, "atendendo", { status: "oficina_orcamento", oficina_em: agora() });
 }
-function oficinaStatus(id, de, para) {
+async function oficinaStatus(id, de, para) {
+  if (para === de) return;
+  if (para === "oficina_recusado" && !(await confirmar("Cliente não aprovou", "Marcar como 'cliente não aprovou / retirou o veículo'?", "Marcar"))) { desenhar(); return; }
   const body = { status: para };
-  if (para === "oficina_finalizado") body.fim_em = agora();
-  mudar(id, de, body);
+  if (para === "oficina_finalizado" || para === "oficina_recusado") body.fim_em = agora();
+  await mudar(id, de, body);
+}
+async function voltarParaFila(id, de) {
+  if (!(await confirmar("Voltar para a fila", "O cliente volta para o fim da fila de espera. O histórico da oficina fica guardado. Confirmar?", "Voltar para a fila"))) return;
+  await mudar(id, de, { status: "aguardando", criado_em: agora(), chamado_em: null, inicio_em: null, atendente: null, fim_em: null });
 }
 
 function tick() {
@@ -277,12 +350,11 @@ setInterval(carregar, 3000);
 async function mudar(id, de, body) {
   try {
     const r = await api(`fila?id=eq.${id}&status=eq.${de}`, { method: "PATCH", body: JSON.stringify(body) });
-    if (!r.length) alert("Outro atendente já alterou este cliente.");
-  } catch (e) { alert("Não foi possível salvar. Verifique a conexão."); }
+    if (!r.length) avisar("Outro atendente já alterou este cliente.");
+  } catch (e) { avisar("Não foi possível salvar. Verifique a conexão."); }
   carregar();
 }
 function chamar(id) {
-  if (!eu()) { alert("Digite seu nome no topo da página antes de chamar."); $("#eu").focus(); return; }
   mudar(id, "aguardando", { status: "chamado", atendente: eu(), chamado_em: agora() });
 }
 
@@ -301,7 +373,7 @@ $("#fM").onchange = () => { $("#fO").hidden = $("#fM").value !== "Outro"; };
 $("#fX").onclick = () => $("#dlgF").close();
 $("#fOK").onclick = async () => {
   let m = $("#fM").value;
-  if (!m) { alert("Selecione o motivo do encerramento do contrato."); $("#fM").focus(); return; }
+  if (!m) { avisar("Selecione o motivo do encerramento do contrato."); $("#fM").focus(); return; }
   if (m === "Outro") { m = $("#fO").value.trim(); if (!m) { $("#fO").focus(); return; } }
   $("#dlgF").close();
   await mudar(fId, "atendendo", { status: "finalizado", fim_em: agora(), motivo_devolucao: m });
@@ -309,7 +381,6 @@ $("#fOK").onclick = async () => {
 
 let cId, cDe;
 function cancelar(id) {
-  if (!eu()) { alert("Digite seu nome no topo da página antes de cancelar."); $("#eu").focus(); return; }
   const f = fila.find(x => x.id === id); if (!f) return;
   cId = id; cDe = f.status; $("#cN").textContent = f.nome + " · " + f.tipo;
   $("#cM").value = MOTIVOS[0]; $("#cO").hidden = true; $("#cO").value = ""; $("#dlgC").showModal();
@@ -329,27 +400,27 @@ $("#add").onclick = async () => {
   try {
     await api("fila", { method: "POST", body: JSON.stringify({ nome, tipo: $("#tipo").value, preferencial: $("#pref").checked, origem: "balcao" }) });
     $("#nome").value = ""; $("#pref").checked = false; $("#nome").focus(); carregar();
-  } catch (e) { alert("Não foi possível adicionar. Verifique a conexão."); }
+  } catch (e) { avisar("Não foi possível adicionar. Verifique a conexão."); }
 };
 $("#nome").onkeydown = e => { if (e.key === "Enter") $("#add").click(); };
 
 $("#addTipo").onclick = async () => {
   const nome = $("#novoTipo").value.trim(); if (!nome) return;
   try { await api("tipos", { method: "POST", body: JSON.stringify({ nome }) }); $("#novoTipo").value = ""; carregar(); }
-  catch (e) { alert("Não foi possível adicionar. Esse tipo já existe?"); }
+  catch (e) { avisar("Não foi possível adicionar. Esse tipo já existe?"); }
 };
-async function alternaExige(id, v) { try { await api("tipos?id=eq." + id, { method: "PATCH", body: JSON.stringify({ exige_motivo: v }) }); } catch (e) { alert("Não foi possível salvar. Você já rodou o atualizacao2.sql?"); } carregar(); }
-async function alternaTipo(id, ativo) { try { await api("tipos?id=eq." + id, { method: "PATCH", body: JSON.stringify({ ativo }) }); } catch (e) {} carregar(); }
+async function alternaExige(id, v) { try { await api("tipos?id=eq." + id, { method: "PATCH", body: JSON.stringify({ exige_motivo: v }) }); } catch (e) { avisar("Não foi possível salvar."); } carregar(); }
+async function alternaTipo(id, ativo) { try { await api("tipos?id=eq." + id, { method: "PATCH", body: JSON.stringify({ ativo }) }); } catch (e) { } carregar(); }
 
 $("#salvaLim").onclick = async () => {
   const e = Math.round(+$("#limE").value), a = Math.round(+$("#limA").value);
-  if (!(e > 0 && a > 0)) { alert("Informe os minutos (maior que zero)."); return; }
+  if (!(e > 0 && a > 0)) { avisar("Informe os minutos (maior que zero)."); return; }
   try {
     const r1 = await api("config?chave=eq.limite_espera", { method: "PATCH", body: JSON.stringify({ valor: String(e) }) });
     const r2 = await api("config?chave=eq.limite_atendimento", { method: "PATCH", body: JSON.stringify({ valor: String(a) }) });
     if (!r1.length || !r2.length) throw 0;
     $("#limOk").textContent = "Salvo."; setTimeout(() => $("#limOk").textContent = "", 3000);
-  } catch (x) { alert("Não foi possível salvar. Você já rodou o arquivo atualizacao.sql no Supabase?"); }
+  } catch (x) { avisar("Não foi possível salvar."); }
   carregar();
 };
 
@@ -387,14 +458,14 @@ $("#minhaPos").onclick = async () => {
     $("#lojaLat").value = p.lat.toFixed(6);
     $("#lojaLng").value = p.lng.toFixed(6);
     lojaEditada = true;
-  } catch (e) { alert(e.message); }
+  } catch (e) { avisar(e.message); }
 };
 $("#salvaLoja").onclick = async () => {
   const lat = +$("#lojaLat").value, lng = +$("#lojaLng").value, raio = Math.round(+$("#lojaRaio").value || 150);
   if (!$("#lojaLat").value.trim() || !$("#lojaLng").value.trim() || !isFinite(lat) || !isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) {
-    alert("Informe latitude e longitude válidas. Use o botão 'Usar minha localização atual' estando na loja."); return;
+    avisar("Informe latitude e longitude válidas. Use o botão 'Usar minha localização atual' estando na loja."); return;
   }
-  if (!(raio >= 20 && raio <= 5000)) { alert("Informe um raio entre 20 e 5000 metros."); return; }
+  if (!(raio >= 20 && raio <= 5000)) { avisar("Informe um raio entre 20 e 5000 metros."); return; }
   $("#salvaLoja").disabled = true;
   try {
     await salvaConfig("loja_lat", lat);
@@ -404,7 +475,7 @@ $("#salvaLoja").onclick = async () => {
     lojaEditada = false;
     preencherLoja();
     $("#lojaOk").textContent = "Salvo."; setTimeout(() => $("#lojaOk").textContent = "", 3000);
-  } catch (e) { alert("Não foi possível salvar a localização."); }
+  } catch (e) { avisar("Não foi possível salvar a localização."); }
   finally { $("#salvaLoja").disabled = false; }
 };
 
@@ -412,6 +483,7 @@ $("#salvaLoja").onclick = async () => {
 const dia = d => new Date(d).toLocaleDateString("sv");
 const media = a => a.length ? dur(a.reduce((s, x) => s + x, 0) / a.length) : "–";
 const pct = (a, b) => b ? Math.round(a / b * 100) + "%" : "–";
+const KPI = (v, l, r) => `<div class="kpi ${r ? "r" : ""}"><b>${v}</b><span>${l}</span></div>`;
 $("#de").value = $("#ate").value = dia(new Date());
 document.querySelectorAll("[data-p]").forEach(b => b.onclick = () => {
   const d = new Date(); d.setDate(d.getDate() - +b.dataset.p); $("#de").value = dia(d); $("#ate").value = dia(new Date()); $("#gerar").click();
@@ -437,20 +509,38 @@ function ranking(rows, fn, titulo, rotulo) {
   }));
 }
 
+function secaoOficina(R) {
+  const enc = R.filter(r => r.oficina_em);
+  if (!enc.length) return "";
+  const apr = enc.filter(r => r.oficina_aprovado_em);
+  const fin = enc.filter(r => r.status === "oficina_finalizado");
+  const rec = enc.filter(r => r.status === "oficina_recusado");
+  const tempos = enc.filter(r => r.fim_em && (r.status === "oficina_finalizado" || r.status === "oficina_recusado")).map(r => ms(r.oficina_em, r.fim_em));
+  return "<h2>Oficina interna</h2><div class=\"kpis\">" +
+    KPI(enc.length, "Encaminhados para a oficina") +
+    KPI(apr.length, "Orçamentos aprovados") +
+    KPI(pct(apr.length, enc.length), "Taxa de aprovação") +
+    KPI(media(tempos), "Tempo médio na oficina") +
+    KPI(fin.length, "Finalizados na oficina") +
+    KPI(rec.length, "Não aprovados / retirados", rec.length) +
+    "</div>";
+}
+
 $("#gerar").onclick = async () => {
   const ini = new Date($("#de").value + "T00:00:00"), fim = new Date(new Date($("#ate").value + "T00:00:00").getTime() + 864e5);
-  if (!(ini < fim)) { alert("Confira as datas."); return; }
+  if (!(ini < fim)) { avisar("Confira as datas."); return; }
   $("#relOut").innerHTML = '<div class="vazio">Carregando…</div>';
   try { relRows = await todos(`fila?criado_em=gte.${ini.toISOString()}&criado_em=lt.${fim.toISOString()}&order=criado_em.asc,id.asc`); }
-  catch (e) { alert("Não foi possível gerar o relatório."); $("#relOut").innerHTML = ""; return; }
+  catch (e) { avisar("Não foi possível gerar o relatório."); $("#relOut").innerHTML = ""; return; }
   const R = relRows;
   if (!R.length) { $("#relOut").innerHTML = '<div class="vazio">Sem registros neste período.</div>'; return; }
   const s = stats(R), ae = s.esp.filter(x => x > lim.e * 60000).length, aa = s.at.filter(x => x > lim.a * 60000).length;
-  const K = (v, l, r) => `<div class="kpi ${r ? "r" : ""}"><b>${v}</b><span>${l}</span></div>`;
-  let h = '<div class="kpis">' + K(s.n, "Clientes no período") + K(s.fin, "Atendimentos finalizados") + K(s.cx, "Cancelados") + K(s.aus, "Não compareceram") + K(s.des, "Desistiram pelo celular") +
-    K(media(s.esp), "Espera média") + K(media(s.at), "Atendimento médio") + K(s.esp.length ? dur(Math.max(...s.esp)) : "–", "Maior espera") +
-    K(`${ae} (${pct(ae, s.esp.length)})`, `Esperas acima de ${lim.e} min`, ae) + K(`${aa} (${pct(aa, s.at.length)})`, `Atendimentos acima de ${lim.a} min`, aa) +
-    K(R.filter(r => r.preferencial).length, "Preferenciais") + K(R.filter(r => r.origem === "qr").length, "Entraram pelo QR code") + "</div>";
+  let h = '<div class="kpis">' + KPI(s.n, "Clientes no período") + KPI(s.fin, "Atendimentos finalizados") + KPI(s.cx, "Cancelados") + KPI(s.aus, "Não compareceram") + KPI(s.des, "Desistiram pelo celular") +
+    KPI(media(s.esp), "Espera média") + KPI(media(s.at), "Atendimento médio") + KPI(s.esp.length ? dur(Math.max(...s.esp)) : "–", "Maior espera") +
+    KPI(`${ae} (${pct(ae, s.esp.length)})`, `Esperas acima de ${lim.e} min`, ae) + KPI(`${aa} (${pct(aa, s.at.length)})`, `Atendimentos acima de ${lim.a} min`, aa) +
+    KPI(R.filter(r => r.preferencial).length, "Preferenciais") + KPI(R.filter(r => r.origem === "qr").length, "Entraram pelo QR code") + "</div>";
+
+  h += secaoOficina(R);
 
   const D = agrupar(R, r => dia(r.criado_em)).sort((a, b) => a[0] < b[0] ? -1 : 1);
   h += "<h2>Por dia</h2>" + tab(["Data", "Clientes", "Finalizados", "Cancelados", "Não compareceram", "Espera média", "Atend. médio"], D.map(([k, v]) => {
@@ -475,7 +565,7 @@ $("#gerar").onclick = async () => {
 };
 
 $("#csv").onclick = () => {
-  if (!relRows.length) { alert("Gere o relatório antes de exportar."); return; }
+  if (!relRows.length) { avisar("Gere o relatório antes de exportar."); return; }
   const cab = ["Nome", "Tipo", "Preferencial", "Origem", "Situação", "Atendente", "Entrada", "Espera (min)", "Atendimento (min)", "Motivo do cancelamento", "Cancelado por", "Motivo da devolução"];
   const min = (a, b) => a && b ? (ms(a, b) / 60000).toFixed(1).replace(".", ",") : "";
   const L = relRows.map(r => [r.nome, r.tipo, r.preferencial ? "Sim" : "Não", r.origem === "qr" ? "QR code" : "Balcão", NOMES[r.status] || r.status, r.atendente || "",
@@ -487,18 +577,21 @@ $("#csv").onclick = () => {
 };
 
 function mostrarLogin(msg) {
-  logado = false; papel = null;
+  logado = false; papel = null; meuLogin = "";
   ["vFila", "vOficina", "vRel", "vTipos"].forEach(v => $("#" + v).hidden = true);
   $("#vLogin").hidden = false;
   $("#nav").hidden = true; $("#saiConta").hidden = true;
-  $("#lblEu").hidden = true; $("#net").hidden = true;
+  $("#who").hidden = true; $("#net").hidden = true;
   $("#loginErr").textContent = msg || "";
 }
-function mostrarApp(p) {
+async function mostrarApp(p) {
   logado = true; papel = p;
+  try { meuLogin = await api("rpc/meu_usuario", { method: "POST", body: "{}" }) || ""; }
+  catch (e) { meuLogin = ""; }
+  $("#who").textContent = "Atendente: " + (meuLogin || "–");
   $("#vLogin").hidden = true;
   $("#nav").hidden = false; $("#saiConta").hidden = false;
-  $("#lblEu").hidden = false; $("#net").hidden = false;
+  $("#who").hidden = false; $("#net").hidden = false;
   document.querySelectorAll("nav button").forEach(x => x.hidden = !(x.dataset.v === "vFila" || x.dataset.v === "vOficina") && papel !== "gerente");
   const b = papel === "gerente"
     ? (document.querySelector("nav button.on") || document.querySelector('nav button[data-v="vFila"]'))
@@ -509,9 +602,23 @@ function mostrarApp(p) {
   if (papel === "gerente") carregarEquipe();
 }
 async function meuPapel() {
-  try { return await api("rpc/meu_papel", { method: "POST", body: "{}" }); }
-  catch (e) { return null; }
+  const p = await api("rpc/meu_papel", { method: "POST", body: "{}" });
+  return p || null;
 }
+// Confere o papel ao voltar para a aba: se a conta foi removida/desativada, sai na hora.
+async function checarAcesso() {
+  if (!logado) return;
+  try {
+    const p = await api("rpc/meu_papel", { method: "POST", body: "{}" });
+    if (!p) { sairAtendente(); fila = []; last = ""; mostrarLogin("Sua conta foi desativada ou removida."); return; }
+    if (p !== papel) { fila = []; last = ""; await mostrarApp(p); }
+  } catch (e) {
+    if (e.status === 401) { sairAtendente(); fila = []; last = ""; mostrarLogin("Sua sessão expirou. Entre novamente."); }
+  }
+}
+document.addEventListener("visibilitychange", () => { if (!document.hidden) checarAcesso(); });
+window.addEventListener("focus", checarAcesso);
+
 const emailDe = u => { u = u.trim().toLowerCase(); return u.includes("@") ? u : u + "@moover.local"; };
 const limparErro = t => { try { const j = JSON.parse(t); return j.message || t; } catch (e) { return t; } };
 $("#entrarConta").onclick = async () => {
@@ -523,7 +630,7 @@ $("#entrarConta").onclick = async () => {
     const p = await meuPapel();
     if (!p) { sairAtendente(); throw new Error("Esta conta não tem acesso ao sistema."); }
     $("#senha").value = "";
-    mostrarApp(p);
+    await mostrarApp(p);
   } catch (e) { $("#loginErr").textContent = e.message || "Não foi possível entrar."; }
   finally { $("#entrarConta").disabled = false; }
 };
@@ -534,30 +641,64 @@ $("#saiConta").onclick = () => { sairAtendente(); fila = []; last = ""; mostrarL
 async function carregarEquipe() {
   try {
     const eq = await api("rpc/listar_equipe", { method: "POST", body: "{}" });
-    $("#lColab").innerHTML = "<table><tr><th>Usuário</th><th>Perfil</th></tr>" +
-      (eq || []).map(x => `<tr><td>${esc(x.usuario || "–")}</td><td>${x.papel === "gerente" ? "Gerente" : "Atendente"}</td></tr>`).join("") + "</table>";
+    $("#lColab").innerHTML = "<table><tr><th>Usuário</th><th>Perfil</th><th>Situação</th><th>Ações</th></tr>" +
+      (eq || []).map(x => {
+        const u = esc(x.usuario || "");
+        const ger = x.papel === "gerente";
+        const acoes = ger ? '<span class="m">Gerenciado no Supabase</span>'
+          : `<button class="s" onclick="pedirSenha('${u}')">Redefinir senha</button> <button class="s" onclick="alternaColab('${u}',${!x.ativo})">${x.ativo ? "Desativar" : "Ativar"}</button> <button class="s" onclick="removerColab('${u}')">Remover</button>`;
+        return `<tr><td>${u || "–"}</td><td>${ger ? "Gerente" : "Atendente"}</td><td>${x.ativo ? "Ativo" : "Desativado"}</td><td>${acoes}</td></tr>`;
+      }).join("") + "</table>";
   } catch (e) { $("#lColab").innerHTML = ""; }
+}
+async function alternaColab(usuario, ativo) {
+  if (!ativo && !(await confirmar("Desativar colaborador", "Desativar " + usuario + "? Ele não consegue mais entrar até ser reativado.", "Desativar"))) return;
+  try {
+    await api("rpc/definir_colaborador_ativo", { method: "POST", body: JSON.stringify({ p_usuario: usuario, p_ativo: ativo }) });
+    avisar(ativo ? "Colaborador reativado." : "Colaborador desativado.");
+  } catch (e) { avisar("Não foi possível salvar: " + limparErro(e.message)); }
+  carregarEquipe();
+}
+async function removerColab(usuario) {
+  if (!(await confirmar("Remover colaborador", "Remover " + usuario + "? A conta de login será apagada. Não é possível desfazer.", "Remover"))) return;
+  try {
+    await api("rpc/remover_colaborador", { method: "POST", body: JSON.stringify({ p_usuario: usuario }) });
+    avisar("Colaborador removido.");
+  } catch (e) { avisar("Não foi possível remover: " + limparErro(e.message)); }
+  carregarEquipe();
+}
+async function pedirSenha(usuario) {
+  const senha = await dialogSenha(usuario);
+  if (!senha) return;
+  try {
+    await api("rpc/redefinir_senha_colaborador", { method: "POST", body: JSON.stringify({ p_usuario: usuario, p_senha: senha }) });
+    avisar("Senha de " + usuario + " atualizada. As sessões abertas dele serão encerradas.");
+  } catch (e) { avisar("Não foi possível salvar: " + limparErro(e.message)); }
 }
 $("#addColab").onclick = async () => {
   const usuario = $("#novoUsuario").value.trim().toLowerCase(), senha = $("#novaSenha").value;
-  if (!usuario || !senha) { alert("Informe usuário e senha."); return; }
+  if (!usuario || !senha) { avisar("Informe usuário e senha."); return; }
   try {
     await api("rpc/cadastrar_colaborador", { method: "POST", body: JSON.stringify({ p_usuario: usuario, p_senha: senha }) });
     $("#novoUsuario").value = ""; $("#novaSenha").value = "";
-    $("#colabOk").textContent = "Colaborador cadastrado.";
-    setTimeout(() => $("#colabOk").textContent = "", 3000);
+    avisar("Colaborador cadastrado.");
     carregarEquipe();
-  } catch (e) { alert("Não foi possível cadastrar: " + limparErro(e.message)); }
+  } catch (e) { avisar("Não foi possível cadastrar: " + limparErro(e.message)); }
 };
 $("#novaSenha").onkeydown = e => { if (e.key === "Enter") $("#addColab").click(); };
 
 (async () => {
-  if (sessaoAtendente()) {
-    const p = await meuPapel();
-    if (p) { mostrarApp(p); return; }
-    sairAtendente();
+  try {
+    if (sessaoAtendente()) {
+      const p = await meuPapel();
+      if (p) { await mostrarApp(p); return; }
+      sairAtendente();
+    }
+    mostrarLogin("");
+  } catch (e) {
+    if (e.status === 401) { sairAtendente(); mostrarLogin("Sua sessão expirou. Entre novamente."); }
+    else mostrarLogin("Não foi possível conectar. Verifique a internet e recarregue a página.");
   }
-  mostrarLogin("");
 })();
 </script>
 </body>

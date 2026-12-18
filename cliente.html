@@ -4,6 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Moover · Fila de atendimento</title>
+<link rel="icon" type="image/png" href="logo.png">
+<link rel="apple-touch-icon" href="logo.png">
 <style>
 :root{--ink:#101a3a;--paper:#f4f6fb;--card:#fff;--brand:#0146e8;--amber:#fff200;--line:#cdd5ea;--mut:#55608a}
 *{box-sizing:border-box}
@@ -28,6 +30,12 @@ button.g{background:transparent;color:var(--mut);border:1.5px solid var(--line);
 #call h2{font-size:40px;margin:0 0 10px}
 #call p{font-size:22px;margin:0}
 #call button{background:var(--amber);color:var(--brand);margin-top:32px;max-width:280px}
+dialog{border:2px solid var(--brand);border-radius:12px;padding:20px;width:min(92%,400px);color:var(--ink);font:inherit}
+dialog::backdrop{background:rgba(16,26,58,.5)}
+dialog h2{font-size:20px;margin:0 0 8px}
+dialog p{margin:0 0 16px;color:var(--mut)}
+dialog .a{display:flex;gap:10px}
+dialog .a button{margin:0}
 </style>
 </head>
 <body>
@@ -66,6 +74,12 @@ button.g{background:transparent;color:var(--mut);border:1.5px solid var(--line);
   <button id="ok">Estou indo</button>
 </div>
 
+<dialog id="dlgS" aria-labelledby="dlgST">
+  <h2 id="dlgST">Sair da fila?</h2>
+  <p>Você vai perder a sua posição na fila.</p>
+  <div class="a"><button class="g" id="sNo" style="margin:0">Continuar na fila</button><button id="sYes">Sair da fila</button></div>
+</dialog>
+
 <script src="config.js"></script>
 <script>
 const $ = s => document.querySelector(s);
@@ -93,8 +107,7 @@ function mostra(v) { ["vForm", "vWait", "vFim"].forEach(x => $("#" + x).hidden =
 
 async function tipos() {
   try {
-    const t = await
-apiCliente("tipos?ativo=eq.true&order=nome");
+    const t = await apiCliente("tipos?ativo=eq.true&order=nome");
     $("#tipo").innerHTML = t.map(x => `<option>${esc(x.nome)}</option>`).join("");
   } catch (e) { $("#err").textContent = "Não foi possível carregar. Atualize a página."; }
 }
@@ -116,8 +129,10 @@ $("#entrar").onclick = async () => {
   } finally { $("#entrar").disabled = false; }
 };
 
-$("#sair").onclick = async () => {
-  if (!confirm("Sair da fila?")) return;
+$("#sair").onclick = () => $("#dlgS").showModal();
+$("#sNo").onclick = () => $("#dlgS").close();
+$("#sYes").onclick = async () => {
+  $("#dlgS").close();
   try { await apiCliente("rpc/sair_da_fila", { method: "POST", body: JSON.stringify({ p_id: id }) }); } catch (e) {}
   checar();
 };
@@ -138,7 +153,7 @@ async function checar() {
     const r = (await apiCliente(`fila?id=eq.${id}`))[0];
     if (!r) { localStorage.removeItem("fila_id"); id = null; mostra("vForm"); return; }
     criado = Date.parse(r.criado_em);
-        if (r.status === "aguardando") {
+    if (r.status === "aguardando") {
       mostra("vWait"); $("#oi").textContent = "Olá, " + r.nome;
       $("#sair").hidden = false;
       const pos = await apiCliente("rpc/minha_posicao", { method: "POST", body: JSON.stringify({ p_id: id }) });
@@ -153,15 +168,21 @@ async function checar() {
     } else {
       clearInterval(loop); $("#call").style.display = "none";
       mostra("vFim");
-      const msg = { finalizado: ["Atendimento finalizado", "Obrigado pela visita!"], ausente: ["Você foi chamado e não respondeu", "Se ainda precisa de atendimento, entre na fila novamente."], desistiu: ["Você saiu da fila", ""], cancelado: ["Seu atendimento foi cancelado", "Se ainda precisa de atendimento, entre na fila novamente."] }[r.status];
+      const msg = {
+        finalizado: ["Atendimento finalizado", "Obrigado pela visita!"],
+        ausente: ["Você foi chamado e não respondeu", "Se ainda precisa de atendimento, entre na fila novamente."],
+        desistiu: ["Você saiu da fila", ""],
+        cancelado: ["Seu atendimento foi cancelado", "Se ainda precisa de atendimento, entre na fila novamente."],
+        oficina_finalizado: ["Serviço na oficina finalizado", "Obrigado pela visita!"],
+        oficina_recusado: ["Orçamento não aprovado", "Fale com um atendente se precisar de ajuda."]
+      }[r.status] || ["Atendimento encerrado", "Obrigado pela visita!"];
       $("#fimT").textContent = msg[0]; $("#fimP").textContent = msg[1];
       localStorage.removeItem("fila_id"); id = null;
     }
   } catch (e) {}
 }
 
-setInterval(() => { if
-(!$("#vWait").hidden && criado) $("#tempo").textContent = dur(Date.now() - criado); }, 1000);
+setInterval(() => { if (!$("#vWait").hidden && criado) $("#tempo").textContent = dur(Date.now() - criado); }, 1000);
 setInterval(checar, 3000);
 sessaoCliente().then(() => tipos()).then(() => { if (id) checar(); })
   .catch(e => { $("#err").textContent = e.message || "Não foi possível carregar. Atualize a página."; });
