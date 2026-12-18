@@ -66,7 +66,7 @@ dialog select,dialog input{width:100%;margin-top:6px}
   <h1>Fila de atendimento</h1>
   <label id="lblEu" hidden>Atendente: <input type="text" id="eu" placeholder="Seu nome" size="14"></label>
   <span id="net" class="off" hidden>Conectando…</span>
-  <nav id="nav" hidden><button data-v="vFila" class="on">Fila</button><button data-v="vRel">Relatório</button><button data-v="vTipos">Ajustes</button></nav>
+  <nav id="nav" hidden><button data-v="vFila" class="on">Fila</button><button data-v="vOficina">Oficina</button><button data-v="vRel">Relatório</button><button data-v="vTipos">Ajustes</button></nav>
   <button class="s" id="saiConta" hidden>Sair</button>
 </header>
 <main>
@@ -91,6 +91,11 @@ dialog select,dialog input{width:100%;margin-top:6px}
     <div><h2 id="hA">Aguardando</h2><div id="lA"></div></div>
     <div><h2 id="hB">Chamados e em atendimento</h2><div id="lB"></div></div>
   </div>
+</section>
+
+<section id="vOficina" hidden>
+  <h2 id="hOf">Oficina interna</h2>
+  <div id="lOf"></div>
 </section>
 
 <section id="vRel" hidden>
@@ -153,7 +158,7 @@ dialog select,dialog input{width:100%;margin-top:6px}
 <script>
 const $ = s => document.querySelector(s);
 const MOTIVOS = ["Cliente desistiu", "Cliente foi embora", "Cadastro duplicado", "Cadastro por engano", "Atendido por outro canal", "Outro"];
-const NOMES = { aguardando: "Aguardando", chamado: "Chamado", atendendo: "Em atendimento", finalizado: "Finalizado", ausente: "Não compareceu", desistiu: "Desistiu (pelo celular)", cancelado: "Cancelado" };
+const NOMES = { aguardando: "Aguardando", chamado: "Chamado", atendendo: "Em atendimento", finalizado: "Finalizado", ausente: "Não compareceu", desistiu: "Desistiu (pelo celular)", cancelado: "Cancelado", oficina_orcamento: "Oficina: aguardando orçamento", oficina_aprovado: "Oficina: aprovado", oficina_finalizado: "Oficina: finalizado" };
 let fila = [], tipos = [], lim = { e: 20, a: 20 }, last = "", relRows = [], logado = false, papel = null;
 let loja = { lat: null, lng: null, raio: 150 }, lojaEditada = false;
 const ms = (a, b) => Date.parse(b) - Date.parse(a);
@@ -166,7 +171,7 @@ $("#cM").innerHTML = MOTIVOS.map(m => `<option>${m}</option>`).join("");
 
 document.querySelectorAll("nav button").forEach(b => b.onclick = () => {
   document.querySelectorAll("nav button").forEach(x => x.classList.toggle("on", x === b));
-  ["vFila", "vRel", "vTipos"].forEach(v => $("#" + v).hidden = v !== b.dataset.v);
+  ["vFila", "vOficina", "vRel", "vTipos"].forEach(v => $("#" + v).hidden = v !== b.dataset.v);
   if (b.dataset.v === "vTipos" && papel === "gerente") { lojaEditada = false; carregarEquipe(); preencherLoja(); }
 });
 
@@ -175,7 +180,7 @@ const inicioDia = () => { const d = new Date(); d.setHours(0, 0, 0, 0); return d
 async function carregar() {
   if (!logado) return;
   try {
-    const [f, t, c] = await Promise.all([api("fila?criado_em=gte." + inicioDia() + "&order=criado_em.asc"), api("tipos?order=nome"), api("config").catch(() => [])]);
+    const [f, t, c] = await Promise.all([api("fila?or=(criado_em.gte." + inicioDia() + ",status.in.(oficina_orcamento,oficina_aprovado))&order=criado_em.asc"), api("tipos?order=nome"), api("config").catch(() => [])]);
     fila = f; tipos = t;
     c.forEach(x => {
       if (x.chave === "limite_espera") lim.e = +x.valor || 20;
@@ -210,7 +215,8 @@ function card(f) {
   } else {
     const w = ms(f.criado_em, f.inicio_em);
     info = `Esperou <b class="${over(w, lim.e)}">${dur(w)}</b> · atendimento <b data-since="${f.inicio_em}" data-lim="${lim.a}"></b> · ${esc(f.atendente)}`;
-    btn = `<button class="p" onclick="finalizar(${f.id})">Finalizar</button>${cancel}`;
+    btn = `<button class="p" onclick="finalizar(${f.id})">Finalizar</button>
+           <button class="s" onclick="encaminhar(${f.id})">Encaminhar para oficina interna</button>${cancel}`;
   }
   return `<div class="card ${f.preferencial ? "pref" : ""}"><div class="i"><div class="nm">${esc(f.nome)}${tag}<span class="flag">⚠ Acima do prazo</span></div><div class="m">${base}</div><div class="m">${info}</div></div><div class="a">${btn}</div></div>`;
 }
@@ -228,11 +234,30 @@ function desenhar() {
   $("#lA").innerHTML = a.map(card).join("") || '<div class="vazio">Ninguém aguardando.</div>';
   $("#lB").innerHTML = b.map(card).join("") || '<div class="vazio">Nenhum atendimento em andamento.</div>';
 
+  const of = fila.filter(f => f.status === "oficina_orcamento" || f.status === "oficina_aprovado");
+  $("#hOf").textContent = `Oficina interna (${of.length})`;
+  $("#lOf").innerHTML = of.map(ofCard).join("") || '<div class="vazio">Nenhum cliente na oficina.</div>';
+
   if (document.activeElement.id !== "limE") $("#limE").value = lim.e;
   if (document.activeElement.id !== "limA") $("#limA").value = lim.a;
   $("#lT").innerHTML = '<table><tr><th>Tipo</th><th>Situação</th><th>Exige motivo ao finalizar</th><th></th></tr>' + tipos.map(t =>
     `<tr><td>${esc(t.nome)}</td><td>${t.ativo ? "Ativo" : "Desativado"}</td><td>${t.exige_motivo ? "Sim" : "Não"} <button class="s" onclick="alternaExige(${t.id},${!t.exige_motivo})">${t.exige_motivo ? "Desligar" : "Ligar"}</button></td><td><button class="s" onclick="alternaTipo(${t.id},${!t.ativo})">${t.ativo ? "Desativar" : "Ativar"}</button></td></tr>`).join("") + "</table>";
   tick();
+}
+
+function ofCard(f) {
+  const opcoes = [["oficina_orcamento", "Aguardando orçamento"], ["oficina_aprovado", "Aprovado"], ["oficina_finalizado", "Finalizado"]];
+  return `<div class="card"><div class="i"><div class="nm">${esc(f.nome)}<span class="tag">Oficina</span></div><div class="m">${esc(f.tipo)} · encaminhado por ${esc(f.atendente || "–")}</div><div class="m">Na oficina há <b data-since="${f.oficina_em || f.inicio_em || f.criado_em}" data-lim="9999999"></b></div></div><div class="a"><select aria-label="Status na oficina" onchange="oficinaStatus(${f.id},'${f.status}',this.value)">${opcoes.map(([v, l]) => `<option value="${v}"${v === f.status ? " selected" : ""}>${l}</option>`).join("")}</select></div></div>`;
+}
+
+function encaminhar(id) {
+  if (!confirm("Encaminhar este cliente para a oficina interna?")) return;
+  mudar(id, "atendendo", { status: "oficina_orcamento", oficina_em: agora() });
+}
+function oficinaStatus(id, de, para) {
+  const body = { status: para };
+  if (para === "oficina_finalizado") body.fim_em = agora();
+  mudar(id, de, body);
 }
 
 function tick() {
@@ -463,7 +488,7 @@ $("#csv").onclick = () => {
 
 function mostrarLogin(msg) {
   logado = false; papel = null;
-  ["vFila", "vRel", "vTipos"].forEach(v => $("#" + v).hidden = true);
+  ["vFila", "vOficina", "vRel", "vTipos"].forEach(v => $("#" + v).hidden = true);
   $("#vLogin").hidden = false;
   $("#nav").hidden = true; $("#saiConta").hidden = true;
   $("#lblEu").hidden = true; $("#net").hidden = true;
@@ -474,12 +499,12 @@ function mostrarApp(p) {
   $("#vLogin").hidden = true;
   $("#nav").hidden = false; $("#saiConta").hidden = false;
   $("#lblEu").hidden = false; $("#net").hidden = false;
-  document.querySelectorAll("nav button").forEach(x => x.hidden = x.dataset.v !== "vFila" && papel !== "gerente");
+  document.querySelectorAll("nav button").forEach(x => x.hidden = !(x.dataset.v === "vFila" || x.dataset.v === "vOficina") && papel !== "gerente");
   const b = papel === "gerente"
     ? (document.querySelector("nav button.on") || document.querySelector('nav button[data-v="vFila"]'))
     : document.querySelector('nav button[data-v="vFila"]');
   document.querySelectorAll("nav button").forEach(x => x.classList.toggle("on", x === b));
-  ["vFila", "vRel", "vTipos"].forEach(v => $("#" + v).hidden = v !== b.dataset.v);
+  ["vFila", "vOficina", "vRel", "vTipos"].forEach(v => $("#" + v).hidden = v !== b.dataset.v);
   carregar();
   if (papel === "gerente") carregarEquipe();
 }

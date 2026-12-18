@@ -147,7 +147,7 @@ async function checar() {
       mostra("vWait");
       $("#sair").hidden = true;
       $("#pos").textContent = "Agora"; chamado(r.nome);
-    } else if (r.status === "atendendo") {
+    } else if (r.status === "atendendo" || r.status === "oficina_orcamento" || r.status === "oficina_aprovado") {
       clearInterval(loop); $("#call").style.display = "none";
       mostra("vFim"); $("#fimT").textContent = "Você está em atendimento"; $("#fimP").textContent = "Obrigado por aguardar.";
     } else {

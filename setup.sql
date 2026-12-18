@@ -90,6 +90,7 @@ alter table fila add column if not exists user_id uuid references auth.users(id)
 alter table fila add column if not exists motivo_devolucao text;
 alter table fila add column if not exists motivo_cancelamento text;
 alter table fila add column if not exists cancelado_por text;
+alter table fila add column if not exists oficina_em timestamptz;
 
 alter table atendentes add column if not exists usuario text;
 alter table atendentes add column if not exists papel text not null default 'atendente';
@@ -340,6 +341,7 @@ create policy "fila_leitura" on fila for select to authenticated
 using (
   public.eh_gerente()
   or (public.eh_atendente() and criado_em >= now() - interval '36 hours')
+  or (public.eh_atendente() and status in ('oficina_orcamento', 'oficina_aprovado'))
   or user_id = auth.uid()
 );
 
