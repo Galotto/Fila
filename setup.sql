@@ -56,6 +56,7 @@ create table if not exists config (
   valor text not null
 );
 
+
 -- equipe autorizada (vinculada a usuários do Supabase Auth)
 create table if not exists atendentes (
   user_id uuid primary key references auth.users(id) on delete cascade,
@@ -66,6 +67,14 @@ create table if not exists atendentes (
 );
 
 -- ---------- Atualização de bancos já existentes ----------
+-- remove o código rotativo de QR de uma versão anterior (se existir)
+drop policy if exists "fila_inserir" on fila;
+drop function if exists public.codigo_qr();
+drop function if exists public.qr_valido(text);
+drop function if exists public.qr_token_do_bucket(bigint, text);
+drop table if exists public.fila_segredo;
+alter table fila drop column if exists qr_token;
+
 do $$
 begin
   if not exists (
@@ -107,7 +116,7 @@ insert into tipos (nome, exige_motivo) values
 on conflict (nome) do nothing;
 
 insert into config (chave, valor) values
-  ('limite_espera', '20'), ('limite_atendimento', '20')
+  ('limite_espera', '20'), ('limite_atendimento', '20'), ('loja_raio', '150')
 on conflict (chave) do nothing;
 
 create index if not exists fila_criado_em_idx on fila (criado_em);
@@ -177,6 +186,60 @@ begin
      and user_id = auth.uid()
      and status = 'aguardando';
   return found;
+end $$;
+
+-- ---------- Restrição por localização (QR fixo na loja) ----------
+-- Distância em metros entre dois pontos (fórmula de Haversine).
+create or replace function public.distancia_metros(p_lat1 double precision, p_lng1 double precision, p_lat2 double precision, p_lng2 double precision)
+returns double precision
+language sql immutable
+as $$
+  select case when p_lat1 is null or p_lng1 is null or p_lat2 is null or p_lng2 is null then null
+    else 6371000 * 2 * asin(sqrt(
+      power(sin(radians(p_lat2 - p_lat1) / 2), 2) +
+      cos(radians(p_lat1)) * cos(radians(p_lat2)) *
+      power(sin(radians(p_lng2 - p_lng1) / 2), 2)
+    )) end;
+$$;
+
+-- Entrada do cliente pelo QR code: só aceita se a localização informada
+-- pelo celular estiver dentro do raio da loja (config: loja_lat, loja_lng, loja_raio).
+-- A localização do cliente não é guardada.
+create or replace function public.entrar_na_fila(p_nome text, p_tipo text, p_lat double precision, p_lng double precision)
+returns bigint
+language plpgsql security definer set search_path = public
+as $$
+declare
+  v_nome text := trim(coalesce(p_nome, ''));
+  v_lat text;
+  v_lng text;
+  v_raio double precision;
+  v_dist double precision;
+  v_id bigint;
+begin
+  if auth.uid() is null then
+    raise exception 'Sessão inválida. Recarregue a página.';
+  end if;
+  if length(v_nome) < 1 or length(v_nome) > 60 then
+    raise exception 'Digite seu nome.';
+  end if;
+  if not exists (select 1 from public.tipos t where t.nome = p_tipo and t.ativo) then
+    raise exception 'Tipo de atendimento indisponível.';
+  end if;
+  select valor into v_lat from public.config where chave = 'loja_lat';
+  select valor into v_lng from public.config where chave = 'loja_lng';
+  select coalesce(nullif(valor, '')::double precision, 150) into v_raio from public.config where chave = 'loja_raio';
+  if v_lat is null or v_lng is null or v_lat = '' or v_lng = '' then
+    raise exception 'A loja ainda não configurou a localização. Avise o atendente.';
+  end if;
+  v_dist := public.distancia_metros(v_lat::double precision, v_lng::double precision, p_lat, p_lng);
+  if v_dist is null or v_dist > coalesce(v_raio, 150) then
+    raise exception 'Você precisa estar na loja para entrar na fila.';
+  end if;
+  insert into public.fila (user_id, nome, tipo, preferencial, origem, status)
+  values (auth.uid(), v_nome, p_tipo, false, 'qr', 'aguardando')
+  returning id into v_id;
+  return v_id;
 end $$;
 
 -- lista a equipe (só o gerente recebe dados)
@@ -280,26 +343,10 @@ using (
   or user_id = auth.uid()
 );
 
--- atendente/gerente adiciona cliente do balcão; cliente insere só o próprio
--- registro, sem preferencial e sem campos de atendimento preenchidos.
+-- só a equipe (atendente ou gerente) insere direto na tabela (balcão).
+-- O cliente entra apenas pela função entrar_na_fila, que confere a localização.
 create policy "fila_inserir" on fila for insert to authenticated
-with check (
-  public.eh_atendente()
-  or (
-    user_id = auth.uid()
-    and origem = 'qr'
-    and preferencial = false
-    and status = 'aguardando'
-    and atendente is null
-    and chamado_em is null
-    and inicio_em is null
-    and fim_em is null
-    and motivo_devolucao is null
-    and motivo_cancelamento is null
-    and cancelado_por is null
-    and exists (select 1 from tipos t where t.nome = tipo and t.ativo)
-  )
-);
+with check (public.eh_atendente());
 
 -- só equipe (atendente ou gerente) altera a fila
 create policy "fila_alterar" on fila for update to authenticated
@@ -329,6 +376,8 @@ revoke execute on function public.minha_posicao(bigint) from public, anon;
 revoke execute on function public.sair_da_fila(bigint) from public, anon;
 revoke execute on function public.listar_equipe() from public, anon;
 revoke execute on function public.cadastrar_colaborador(text, text) from public, anon;
+revoke execute on function public.distancia_metros(double precision, double precision, double precision, double precision) from public, anon;
+revoke execute on function public.entrar_na_fila(text, text, double precision, double precision) from public, anon;
 
 grant execute on function public.eh_atendente() to authenticated;
 grant execute on function public.eh_gerente() to authenticated;
@@ -337,3 +386,4 @@ grant execute on function public.minha_posicao(bigint) to authenticated;
 grant execute on function public.sair_da_fila(bigint) to authenticated;
 grant execute on function public.listar_equipe() to authenticated;
 grant execute on function public.cadastrar_colaborador(text, text) to authenticated;
+grant execute on function public.entrar_na_fila(text, text, double precision, double precision) to authenticated;

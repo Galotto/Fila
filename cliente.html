@@ -70,6 +70,19 @@ button.g{background:transparent;color:var(--mut);border:1.5px solid var(--line);
 <script>
 const $ = s => document.querySelector(s);
 let id = +localStorage.getItem("fila_id") || null, ac, loop, avisado = false, criado = 0;
+const msgErro = t => { try { const j = JSON.parse(t); return j.message || t; } catch (e) { return t; } };
+function pegarLocalizacao() {
+  return new Promise((ok, erro) => {
+    if (!navigator.geolocation) return erro(new Error("Seu navegador não permite localização."));
+    navigator.geolocation.getCurrentPosition(
+      p => ok({ lat: p.coords.latitude, lng: p.coords.longitude }),
+      e => erro(new Error(e && e.code === 1
+        ? "Permita o acesso à localização para entrar na fila."
+        : "Não foi possível obter sua localização. Tente de novo perto da loja.")),
+      { enableHighAccuracy: true, timeout: 15000, maximumAge: 30000 }
+    );
+  });
+}
 
 function bip() {
   try { ac = ac || new (window.AudioContext || window.webkitAudioContext)();
@@ -91,11 +104,16 @@ $("#entrar").onclick = async () => {
   if (!nome) { $("#err").textContent = "Digite seu nome."; $("#nome").focus(); return; }
   bip();
   if ("Notification" in window && Notification.permission === "default") Notification.requestPermission();
+  $("#entrar").disabled = true; $("#err").textContent = "";
   try {
     await sessaoCliente();
-    const r = await apiCliente("fila", { method: "POST", body: JSON.stringify({ user_id: usuarioCliente(), nome, tipo: $("#tipo").value, origem: "qr" }) });
-    id = r[0].id; localStorage.setItem("fila_id", id); avisado = false; $("#err").textContent = ""; checar();
-  } catch (e) { $("#err").textContent = "Não foi possível entrar na fila. Tente novamente."; }
+    const pos = await pegarLocalizacao();
+    const novoId = await apiCliente("rpc/entrar_na_fila", { method: "POST", body: JSON.stringify({ p_nome: nome, p_tipo: $("#tipo").value, p_lat: pos.lat, p_lng: pos.lng }) });
+    id = Number(novoId); localStorage.setItem("fila_id", id); avisado = false; checar();
+  } catch (e) {
+    const m = msgErro(e.message || "");
+    $("#err").textContent = m && m.length < 160 ? m : "Não foi possível entrar na fila. Tente novamente.";
+  } finally { $("#entrar").disabled = false; }
 };
 
 $("#sair").onclick = async () => {
