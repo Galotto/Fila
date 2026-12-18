@@ -155,7 +155,7 @@ const $ = s => document.querySelector(s);
 const MOTIVOS = ["Cliente desistiu", "Cliente foi embora", "Cadastro duplicado", "Cadastro por engano", "Atendido por outro canal", "Outro"];
 const NOMES = { aguardando: "Aguardando", chamado: "Chamado", atendendo: "Em atendimento", finalizado: "Finalizado", ausente: "Não compareceu", desistiu: "Desistiu (pelo celular)", cancelado: "Cancelado" };
 let fila = [], tipos = [], lim = { e: 20, a: 20 }, last = "", relRows = [], logado = false, papel = null;
-let loja = { lat: null, lng: null, raio: 150 };
+let loja = { lat: null, lng: null, raio: 150 }, lojaEditada = false;
 const ms = (a, b) => Date.parse(b) - Date.parse(a);
 const agora = () => new Date().toISOString();
 const eu = () => $("#eu").value.trim();
@@ -167,7 +167,7 @@ $("#cM").innerHTML = MOTIVOS.map(m => `<option>${m}</option>`).join("");
 document.querySelectorAll("nav button").forEach(b => b.onclick = () => {
   document.querySelectorAll("nav button").forEach(x => x.classList.toggle("on", x === b));
   ["vFila", "vRel", "vTipos"].forEach(v => $("#" + v).hidden = v !== b.dataset.v);
-  if (b.dataset.v === "vTipos" && papel === "gerente") { carregarEquipe(); preencherLoja(); }
+  if (b.dataset.v === "vTipos" && papel === "gerente") { lojaEditada = false; carregarEquipe(); preencherLoja(); }
 });
 
 const inicioDia = () => { const d = new Date(); d.setHours(0, 0, 0, 0); return d.toISOString(); };
@@ -330,9 +330,11 @@ $("#salvaLim").onclick = async () => {
 
 // ================= LOCALIZAÇÃO DA LOJA =================
 function preencherLoja() {
-  if (!$("#lojaLat").matches(":focus")) $("#lojaLat").value = loja.lat ?? "";
-  if (!$("#lojaLng").matches(":focus")) $("#lojaLng").value = loja.lng ?? "";
-  if (!$("#lojaRaio").matches(":focus")) $("#lojaRaio").value = loja.raio || 150;
+  if (!lojaEditada) {
+    $("#lojaLat").value = loja.lat ?? "";
+    $("#lojaLng").value = loja.lng ?? "";
+    $("#lojaRaio").value = loja.raio || 150;
+  }
   $("#lojaAtual").textContent = (loja.lat != null && loja.lng != null)
     ? `Localização salva: ${loja.lat}, ${loja.lng} (raio de ${loja.raio} m).`
     : "Localização ainda não configurada. O cliente não consegue entrar pelo QR code.";
@@ -353,11 +355,13 @@ async function salvaConfig(chave, valor) {
   const r = await api("config?chave=eq." + chave, { method: "PATCH", body: JSON.stringify({ valor: String(valor) }) });
   if (!r || !r.length) await api("config", { method: "POST", body: JSON.stringify({ chave, valor: String(valor) }) });
 }
+["#lojaLat", "#lojaLng", "#lojaRaio"].forEach(s => $(s).oninput = () => { lojaEditada = true; });
 $("#minhaPos").onclick = async () => {
   try {
     const p = await pegarPosicao();
     $("#lojaLat").value = p.lat.toFixed(6);
     $("#lojaLng").value = p.lng.toFixed(6);
+    lojaEditada = true;
   } catch (e) { alert(e.message); }
 };
 $("#salvaLoja").onclick = async () => {
@@ -372,6 +376,7 @@ $("#salvaLoja").onclick = async () => {
     await salvaConfig("loja_lng", lng);
     await salvaConfig("loja_raio", raio);
     loja = { lat, lng, raio };
+    lojaEditada = false;
     preencherLoja();
     $("#lojaOk").textContent = "Salvo."; setTimeout(() => $("#lojaOk").textContent = "", 3000);
   } catch (e) { alert("Não foi possível salvar a localização."); }
